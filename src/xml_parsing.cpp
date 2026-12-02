@@ -1238,7 +1238,7 @@ void BT::XMLParser::PImpl::recursivelyCreateSubtree(
           if(it == subtree_remapping.end() && !do_autoremap)
           {
             // remapping is not explicitly defined in the XML: use the model
-            if(port_info.defaultValueString().empty())
+            if(port_info.defaultValue().empty())
             {
               auto msg = StrCat("In the <TreeNodesModel> the <Subtree ID=\"", subtree_ID,
                                 "\"> is defining a mandatory port called [", port_name,

@@ -723,6 +723,58 @@ TEST(SubTree, SubtreeModelDefaultWithAutoremapCreationTimeRule)
   EXPECT_EQ(tree.tickWhileRunning(), NodeStatus::SUCCESS);
 }
 
+TEST(SubTree, EmptyModelDefaultIsNotMandatory)
+{
+  // clang-format off
+
+  // default="" declares a default, so the port may be omitted.
+  static const char* empty_default = R"(
+<root main_tree_to_execute="MainTree" BTCPP_format="4">
+  <TreeNodesModel>
+    <SubTree ID="Child">
+      <input_port name="note" default=""/>
+    </SubTree>
+  </TreeNodesModel>
+
+  <BehaviorTree ID="MainTree">
+    <SubTree ID="Child"/>
+  </BehaviorTree>
+
+  <BehaviorTree ID="Child">
+    <ScriptCondition code="note==''"/>
+  </BehaviorTree>
+</root>
+)";
+
+  // Without a default the port stays mandatory.
+  static const char* no_default = R"(
+<root main_tree_to_execute="MainTree" BTCPP_format="4">
+  <TreeNodesModel>
+    <SubTree ID="Child">
+      <input_port name="note"/>
+    </SubTree>
+  </TreeNodesModel>
+
+  <BehaviorTree ID="MainTree">
+    <SubTree ID="Child"/>
+  </BehaviorTree>
+
+  <BehaviorTree ID="Child">
+    <AlwaysSuccess/>
+  </BehaviorTree>
+</root>
+)";
+
+  // clang-format on
+
+  BehaviorTreeFactory factory;
+  auto tree = factory.createTreeFromText(empty_default);
+  EXPECT_EQ(tree.tickWhileRunning(), NodeStatus::SUCCESS);
+
+  BehaviorTreeFactory no_default_factory;
+  EXPECT_THROW((void)no_default_factory.createTreeFromText(no_default), RuntimeError);
+}
+
 class PrintToConsole : public BT::SyncActionNode
 {
 public:
