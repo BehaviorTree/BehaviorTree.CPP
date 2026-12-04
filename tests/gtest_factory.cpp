@@ -777,7 +777,8 @@ TEST(BehaviorTreeFactory, MalformedXML_MissingBehaviorTreeID)
 
 TEST(BehaviorTreeFactory, MalformedXML_DeeplyNestedElements)
 {
-  // Generate XML with nesting depth that exceeds the limit (256).
+  // Generate XML with nesting depth that exceeds the limit (256), which
+  // covers the nesting across SubTrees too.
   // This should throw a readable exception rather than crash with
   // a stack overflow.
   std::string xml = R"(<root BTCPP_format="4"><BehaviorTree ID="Main">)";
@@ -816,6 +817,56 @@ TEST(BehaviorTreeFactory, MalformedXML_ModerateNestingIsOK)
   BehaviorTreeFactory factory;
   // Should not throw
   EXPECT_NO_THROW((void)factory.createTreeFromText(xml));
+}
+
+static std::string makeSubTreeChainXML(int length, int nesting = 0)
+{
+  // T0 -> T1 -> ... -> T<length>: a chain of distinct SubTree references,
+  // each one wrapped in "nesting" Sequences
+  std::string xml = R"(<root BTCPP_format="4" main_tree_to_execute="T0">)";
+  for(int i = 0; i < length; i++)
+  {
+    xml += "<BehaviorTree ID=\"T" + std::to_string(i) + "\">";
+    for(int j = 0; j < nesting; j++)
+    {
+      xml += "<Sequence>";
+    }
+    xml += "<SubTree ID=\"T" + std::to_string(i + 1) + "\"/>";
+    for(int j = 0; j < nesting; j++)
+    {
+      xml += "</Sequence>";
+    }
+    xml += "</BehaviorTree>";
+  }
+  xml += "<BehaviorTree ID=\"T" + std::to_string(length) +
+         "\"><AlwaysSuccess/></BehaviorTree></root>";
+  return xml;
+}
+
+TEST(BehaviorTreeFactory, MalformedXML_DeepSubTreeChain)
+{
+  // A chain of distinct SubTree references deeper than the limit (256)
+  // should throw a readable exception rather than overflow the stack.
+  BehaviorTreeFactory factory;
+  EXPECT_THROW((void)factory.createTreeFromText(makeSubTreeChainXML(300)), RuntimeError);
+}
+
+TEST(BehaviorTreeFactory, MalformedXML_DeepNestingAcrossSubTrees)
+{
+  // The nesting limit covers XML nesting and SubTree chaining together:
+  // 20 trees each nested 20 levels deep exceed it, even though neither
+  // the chain length nor the nesting of any single tree does.
+  BehaviorTreeFactory factory;
+  EXPECT_THROW((void)factory.createTreeFromText(makeSubTreeChainXML(20, 20)),
+               RuntimeError);
+}
+
+TEST(BehaviorTreeFactory, MalformedXML_ModerateSubTreeChainIsOK)
+{
+  BehaviorTreeFactory factory;
+  Tree tree;
+  ASSERT_NO_THROW(tree = factory.createTreeFromText(makeSubTreeChainXML(10, 10)));
+  EXPECT_EQ(tree.tickWhileRunning(), NodeStatus::SUCCESS);
 }
 
 TEST(BehaviorTreeFactory, MalformedXML_MultipleBTChildElements)

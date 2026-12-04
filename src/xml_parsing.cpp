@@ -241,7 +241,7 @@ struct XMLParser::PImpl
                                 const std::string& prefix_path, Tree& output_tree,
                                 Blackboard::Ptr blackboard,
                                 const TreeNode::Ptr& root_node,
-                                std::unordered_set<std::string>& ancestors);
+                                std::unordered_set<std::string>& ancestors, int depth);
 
   void getPortsRecursively(const XMLElement* element,
                            std::vector<std::string>& output_ports);
@@ -809,7 +809,7 @@ Tree XMLParser::instantiateTree(const Blackboard::Ptr& root_blackboard,
 
   std::unordered_set<std::string> ancestors;
   _p->recursivelyCreateSubtree(main_tree_ID, {}, {}, output_tree, root_blackboard,
-                               TreeNode::Ptr(), ancestors);
+                               TreeNode::Ptr(), ancestors, 0);
   output_tree.initialize();
   return output_tree;
 }
@@ -1145,13 +1145,15 @@ TreeNode::Ptr XMLParser::PImpl::createNodeFromXML(const XMLElement* element,
 void BT::XMLParser::PImpl::recursivelyCreateSubtree(
     const std::string& tree_ID, const std::string& tree_path,
     const std::string& prefix_path, Tree& output_tree, Blackboard::Ptr blackboard,
-    const TreeNode::Ptr& root_node, std::unordered_set<std::string>& ancestors)
+    const TreeNode::Ptr& root_node, std::unordered_set<std::string>& ancestors, int depth)
 {
   if(!ancestors.insert(tree_ID).second)
   {
     throw RuntimeError("Recursive behavior tree cycle detected: tree '", tree_ID,
                        "' references itself (directly or indirectly)");
   }
+  // The limit covers the total depth: the XML nesting inside each tree plus
+  // the chain of nested SubTrees, because both recurse on the stack.
   constexpr int kMaxNestingDepth = 256;
   std::function<void(const TreeNode::Ptr&, Tree::Subtree::Ptr, std::string,
                      const XMLElement*, int)>
@@ -1164,7 +1166,8 @@ void BT::XMLParser::PImpl::recursivelyCreateSubtree(
       throw RuntimeError("Maximum XML nesting depth exceeded during tree "
                          "instantiation (limit: ",
                          std::to_string(kMaxNestingDepth),
-                         "). The XML is too deeply nested.");
+                         "). The XML, including nested SubTrees, is too deeply "
+                         "nested.");
     }
     // create the node
     auto node = createNodeFromXML(element, blackboard, parent_node, prefix, output_tree);
@@ -1304,7 +1307,7 @@ void BT::XMLParser::PImpl::recursivelyCreateSubtree(
       recursivelyCreateSubtree(subtree_ID,
                                subtree_path,        // name
                                subtree_path + "/",  //prefix
-                               output_tree, new_bb, node, ancestors);
+                               output_tree, new_bb, node, ancestors, depth + 1);
     }
   };
 
@@ -1325,7 +1328,7 @@ void BT::XMLParser::PImpl::recursivelyCreateSubtree(
   new_tree->tree_ID = tree_ID;
   output_tree.subtrees.push_back(new_tree);
 
-  recursiveStep(root_node, new_tree, prefix_path, root_element, 0);
+  recursiveStep(root_node, new_tree, prefix_path, root_element, depth);
   ancestors.erase(tree_ID);
 }
 
