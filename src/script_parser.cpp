@@ -278,10 +278,14 @@ private:
       advance();
       return std::make_shared<Ast::ExprLiteral>(Any(std::string(tok.text)));
     }
-    // Identifier
+    // Identifier, or call of a built-in function when followed by '('
     if(tok.type == TokenType::Identifier)
     {
       advance();
+      if(check(TokenType::LeftParen))
+      {
+        return parseFunctionCall(tok);
+      }
       return std::make_shared<Ast::ExprName>(std::string(tok.text));
     }
     // Error token from tokenizer
@@ -357,6 +361,45 @@ private:
     --depth_;
     height_ = left_height;
     return left;
+  }
+
+  Ast::expr_ptr parseFunctionCall(const Token& name_tok)
+  {
+    const auto* builtin = Ast::ExprFunctionCall::findBuiltin(name_tok.text);
+    if(builtin == nullptr)
+    {
+      throw RuntimeError(StrCat("Unknown function '", name_tok.text, "' at position ",
+                                std::to_string(name_tok.pos)));
+    }
+    advance();  // consume '('
+
+    std::vector<Ast::expr_ptr> args;
+    int max_height = 0;
+    if(!check(TokenType::RightParen))
+    {
+      while(true)
+      {
+        args.push_back(parseExpr(0));
+        max_height = std::max(max_height, height_);
+        if(!check(TokenType::Comma))
+        {
+          break;
+        }
+        advance();  // consume ','
+      }
+    }
+    expect(TokenType::RightParen, "expected ',' or ')' in function call");
+
+    if(args.size() != builtin->arity)
+    {
+      throw RuntimeError(StrCat("Function '", name_tok.text, "' at position ",
+                                std::to_string(name_tok.pos), " expects ",
+                                std::to_string(builtin->arity), " argument(s), got ",
+                                std::to_string(args.size())));
+    }
+    height_ = max_height;
+    height_ = combinedHeight(0);
+    return std::make_shared<Ast::ExprFunctionCall>(*builtin, std::move(args));
   }
 
   Ast::expr_ptr parseAssignment(Ast::expr_ptr left)
