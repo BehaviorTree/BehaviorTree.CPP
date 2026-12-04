@@ -15,10 +15,12 @@
 #include "behaviortree_cpp/scripting/any_types.hpp"
 #include "behaviortree_cpp/scripting/script_parser.hpp"
 
+#include <algorithm>
 #include <charconv>
 #include <cmath>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // Naive implementation of an AST with simple evaluation function.
@@ -496,6 +498,96 @@ struct ExprComparison : ExprBase
       lhs_v = rhs_v;
     }
     return Any(1.0);
+  }
+};
+
+// Call of a built-in math function, e.g. "abs(x)", "pow(x, 2)" or "clamp(x, 0, 10)".
+// The arguments must be numbers (or strings holding a number) and, like the
+// arithmetic operators, the result is a double.
+struct ExprFunctionCall : ExprBase
+{
+  using Function = double (*)(const double* args);
+
+  struct Builtin
+  {
+    const char* name;
+    size_t arity;
+    Function function;
+  };
+
+  // Returns the built-in function with the given name, or nullptr.
+  static const Builtin* findBuiltin(std::string_view name)
+  {
+    static const Builtin builtins[] = {
+      { "abs", 1, [](const double* a) { return std::abs(a[0]); } },
+      { "sqrt", 1, [](const double* a) { return std::sqrt(a[0]); } },
+      { "pow", 2, [](const double* a) { return std::pow(a[0], a[1]); } },
+      { "exp", 1, [](const double* a) { return std::exp(a[0]); } },
+      { "log", 1, [](const double* a) { return std::log(a[0]); } },
+      { "log10", 1, [](const double* a) { return std::log10(a[0]); } },
+      { "sin", 1, [](const double* a) { return std::sin(a[0]); } },
+      { "cos", 1, [](const double* a) { return std::cos(a[0]); } },
+      { "tan", 1, [](const double* a) { return std::tan(a[0]); } },
+      { "asin", 1, [](const double* a) { return std::asin(a[0]); } },
+      { "acos", 1, [](const double* a) { return std::acos(a[0]); } },
+      { "atan", 1, [](const double* a) { return std::atan(a[0]); } },
+      { "atan2", 2, [](const double* a) { return std::atan2(a[0], a[1]); } },
+      { "floor", 1, [](const double* a) { return std::floor(a[0]); } },
+      { "ceil", 1, [](const double* a) { return std::ceil(a[0]); } },
+      { "round", 1, [](const double* a) { return std::round(a[0]); } },
+      { "min", 2, [](const double* a) { return std::min(a[0], a[1]); } },
+      { "max", 2, [](const double* a) { return std::max(a[0], a[1]); } },
+      { "clamp", 3,
+        [](const double* a) {
+          if(a[1] > a[2])
+          {
+            throw RuntimeError(
+                "clamp(): the lower bound is greater than the upper bound");
+          }
+          return std::clamp(a[0], a[1], a[2]);
+        } },
+    };
+    for(const auto& builtin : builtins)
+    {
+      if(name == builtin.name)
+      {
+        return &builtin;
+      }
+    }
+    return nullptr;
+  }
+
+  const Builtin& builtin;
+  std::vector<expr_ptr> args;
+
+  explicit ExprFunctionCall(const Builtin& builtin, std::vector<expr_ptr> args)
+    : builtin(builtin), args(std::move(args))
+  {}
+
+  Any evaluate(Environment& env) const override
+  {
+    std::vector<double> values;
+    values.reserve(args.size());
+    for(size_t i = 0; i < args.size(); i++)
+    {
+      auto value = args[i]->evaluate(env);
+      if(value.empty())
+      {
+        throw RuntimeError(StrCat("Argument ", std::to_string(i + 1), " of ",
+                                  builtin.name, "() is not initialized"));
+      }
+      if(value.isString())
+      {
+        NumericStringToNumber(value);
+      }
+      if(!value.isNumber())
+      {
+        throw RuntimeError(StrCat("Argument ", std::to_string(i + 1), " of ",
+                                  builtin.name, "() is not a number"));
+      }
+      values.push_back(value.cast<double>());
+    }
+    return Any(builtin.function(values.data()));
   }
 };
 

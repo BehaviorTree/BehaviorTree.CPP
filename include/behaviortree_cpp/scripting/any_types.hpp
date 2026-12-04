@@ -67,6 +67,7 @@ enum class TokenType
   LeftParen,
   RightParen,
   Semicolon,
+  Comma,
   // Control
   EndOfInput,
   Error

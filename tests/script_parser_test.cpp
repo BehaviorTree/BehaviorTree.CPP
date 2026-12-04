@@ -820,3 +820,106 @@ TEST(ParserTest, MultipleStatements)
   auto result = Parse("a:=10; b:=20; a+b");
   EXPECT_EQ(result.value().cast<double>(), 30.0);
 }
+
+TEST(ParserTest, MathFunctions)
+{
+  auto bb = BT::Blackboard::create();
+  bb->set<int>("i", -3);
+  bb->set<double>("d", 2.5);
+  bb->set<std::string>("s", "16");
+  BT::Ast::Environment env = { bb, {} };
+  auto Eval = [&env](const char* str) {
+    auto result = BT::ParseScriptAndExecute(env, str);
+    EXPECT_TRUE(result.has_value()) << str << ": " << result.error();
+    return result ? result.value().cast<double>() : 0.0;
+  };
+
+  EXPECT_EQ(Eval("abs(-3)"), 3.0);
+  EXPECT_EQ(Eval("abs(i)"), 3.0);
+  EXPECT_EQ(Eval("sqrt(16)"), 4.0);
+  EXPECT_EQ(Eval("sqrt(s)"), 4.0);  // numeric string
+  EXPECT_EQ(Eval("pow(2, 10)"), 1024.0);
+  EXPECT_DOUBLE_EQ(Eval("exp(1)"), std::exp(1.0));
+  EXPECT_DOUBLE_EQ(Eval("log(exp(2))"), 2.0);
+  EXPECT_EQ(Eval("log10(1000)"), 3.0);
+  EXPECT_DOUBLE_EQ(Eval("sin(d)"), std::sin(2.5));
+  EXPECT_DOUBLE_EQ(Eval("cos(d)"), std::cos(2.5));
+  EXPECT_DOUBLE_EQ(Eval("tan(d)"), std::tan(2.5));
+  EXPECT_DOUBLE_EQ(Eval("asin(1)"), std::asin(1.0));
+  EXPECT_DOUBLE_EQ(Eval("acos(0)"), std::acos(0.0));
+  EXPECT_DOUBLE_EQ(Eval("atan(1)"), std::atan(1.0));
+  EXPECT_DOUBLE_EQ(Eval("atan2(1, 1)"), std::atan2(1.0, 1.0));
+  EXPECT_EQ(Eval("floor(d)"), 2.0);
+  EXPECT_EQ(Eval("ceil(d)"), 3.0);
+  EXPECT_EQ(Eval("round(d)"), 3.0);
+  EXPECT_EQ(Eval("round(-2.5)"), -3.0);
+  EXPECT_EQ(Eval("min(i, d)"), -3.0);
+  EXPECT_EQ(Eval("max(i, d)"), 2.5);
+  EXPECT_EQ(Eval("clamp(5, 0, 3)"), 3.0);
+  EXPECT_EQ(Eval("clamp(-5, 0, 3)"), 0.0);
+  EXPECT_EQ(Eval("clamp(d, 0, 3)"), 2.5);
+}
+
+TEST(ParserTest, MathFunctionsInExpressions)
+{
+  auto bb = BT::Blackboard::create();
+  bb->set<double>("x", 3.0);
+  bb->set<double>("y", 4.0);
+  BT::Ast::Environment env = { bb, {} };
+  auto Parse = [&env](const char* str) { return BT::ParseScriptAndExecute(env, str); };
+
+  // Nested calls, operators, unary minus and assignments
+  EXPECT_EQ(Parse("sqrt(pow(x, 2) + pow(y, 2))").value().cast<double>(), 5.0);
+  EXPECT_EQ(Parse("1 + abs(x - 10) * 2").value().cast<double>(), 15.0);
+  EXPECT_EQ(Parse("-abs(-x)").value().cast<double>(), -3.0);
+  EXPECT_EQ(Parse("max(min(x, y), 0) == x").value().cast<double>(), 1.0);
+  EXPECT_EQ(Parse("abs(x - y) < 1.5 ? 'near' : 'far'").value().cast<std::string>(),
+            "near");
+  EXPECT_TRUE(Parse("dist := sqrt(x * x + y * y)"));
+  EXPECT_EQ(bb->get<double>("dist"), 5.0);
+  EXPECT_EQ(Parse("abs( -2 ) ; max ( 1 , 2 )").value().cast<double>(), 2.0);
+
+  // A blackboard entry with the name of a function is still a variable
+  EXPECT_TRUE(Parse("min := 7"));
+  EXPECT_EQ(Parse("min + min(1, 2)").value().cast<double>(), 8.0);
+}
+
+TEST(ParserTest, MathFunctionErrors)
+{
+  // Unknown functions and wrong numbers of arguments are rejected when validating
+  EXPECT_FALSE(BT::ValidateScript("foo(1)"));
+  EXPECT_FALSE(BT::ValidateScript("abs()"));
+  EXPECT_FALSE(BT::ValidateScript("abs(1, 2)"));
+  EXPECT_FALSE(BT::ValidateScript("pow(2)"));
+  EXPECT_FALSE(BT::ValidateScript("clamp(1, 2)"));
+  EXPECT_FALSE(BT::ValidateScript("abs(1"));
+  EXPECT_FALSE(BT::ValidateScript("max(1,)"));
+  EXPECT_FALSE(BT::ValidateScript("max(,1)"));
+  EXPECT_FALSE(BT::ValidateScript("1, 2"));
+  EXPECT_TRUE(BT::ValidateScript("abs(x)"));
+
+  auto error = BT::ValidateScript("pow(2)").error();
+  EXPECT_NE(error.find("'pow'"), std::string::npos) << error;
+  EXPECT_NE(error.find("expects 2 argument(s), got 1"), std::string::npos) << error;
+  error = BT::ValidateScript("foo(1)").error();
+  EXPECT_NE(error.find("Unknown function 'foo'"), std::string::npos) << error;
+
+  // Arguments that are not numbers fail when the script is executed
+  auto bb = BT::Blackboard::create();
+  bb->set<std::string>("text", "hello");
+  BT::Ast::Environment env = { bb, {} };
+  EXPECT_FALSE(BT::ParseScriptAndExecute(env, "abs('hello')"));
+  EXPECT_FALSE(BT::ParseScriptAndExecute(env, "abs(text)"));
+  EXPECT_FALSE(BT::ParseScriptAndExecute(env, "abs(missing)"));
+  EXPECT_FALSE(BT::ParseScriptAndExecute(env, "clamp(1, 3, 0)"));
+
+  // Calls count towards the nesting limit
+  std::string deep;
+  for(int i = 0; i < 300; i++)
+  {
+    deep += "abs(";
+  }
+  deep += "1";
+  deep += std::string(300, ')');
+  EXPECT_FALSE(BT::ValidateScript(deep));
+}
