@@ -1154,6 +1154,8 @@ void BT::XMLParser::PImpl::recursivelyCreateSubtree(
   }
   // The limit covers the total depth: the XML nesting inside each tree plus
   // the chain of nested SubTrees, because both recurse on the stack.
+  // A SubTree adds one more stack frame (this function), so it counts as
+  // two levels.
   constexpr int kMaxNestingDepth = 256;
   std::function<void(const TreeNode::Ptr&, Tree::Subtree::Ptr, std::string,
                      const XMLElement*, int)>
@@ -1307,7 +1309,7 @@ void BT::XMLParser::PImpl::recursivelyCreateSubtree(
       recursivelyCreateSubtree(subtree_ID,
                                subtree_path,        // name
                                subtree_path + "/",  //prefix
-                               output_tree, new_bb, node, ancestors, depth + 1);
+                               output_tree, new_bb, node, ancestors, depth + 2);
     }
   };
 

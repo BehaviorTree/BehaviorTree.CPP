@@ -845,8 +845,8 @@ static std::string makeSubTreeChainXML(int length, int nesting = 0)
 
 TEST(BehaviorTreeFactory, MalformedXML_DeepSubTreeChain)
 {
-  // A chain of distinct SubTree references deeper than the limit (256)
-  // should throw a readable exception rather than overflow the stack.
+  // A chain of distinct SubTree references deeper than the limit (each
+  // SubTree counts as two levels of the 256) should throw a readable exception rather than overflow the stack.
   BehaviorTreeFactory factory;
   EXPECT_THROW((void)factory.createTreeFromText(makeSubTreeChainXML(300)), RuntimeError);
 }
