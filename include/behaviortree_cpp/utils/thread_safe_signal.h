@@ -1,8 +1,10 @@
 #pragma once
 
+#include <algorithm>
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <utility>
 #include <vector>
 
 namespace BT
@@ -37,22 +39,34 @@ public:
   [[nodiscard]] Subscriber subscribe(CallableFunction func)
   {
     auto subscriber = std::make_shared<Subscription>(std::move(func));
-    const std::scoped_lock lock(mutex_);
-    removeExpired();
-    subscribers_.emplace_back(subscriber);
+    // Destroy the replaced snapshot outside mutex_ to avoid heap frees and
+    // weak_ptr control-block updates under the lock.
+    std::shared_ptr<const SubscriberList> old_snapshot;
+    {
+      const std::scoped_lock lock(mutex_);
+      removeExpired();
+      subscribers_.emplace_back(subscriber);
+      auto new_snapshot = std::make_shared<const SubscriberList>(subscribers_);
+      old_snapshot = std::move(snapshot_);
+      snapshot_ = std::move(new_snapshot);
+    }
     return subscriber;
   }
 
   void notify(CallableArgs... args)
   {
-    // Copy-construct the snapshot: copy-assigning the vector triggers a
-    // -Wnull-dereference false positive in GCC 15 at -O2 (issue #1288).
-    const auto subscribers = [this] {
+    std::shared_ptr<const SubscriberList> snapshot;
+    {
       const std::scoped_lock lock(mutex_);
-      removeExpired();
-      return subscribers_;
-    }();
-    for(const auto& weak_subscriber : subscribers)
+      snapshot = snapshot_;
+    }
+    if(snapshot == nullptr)
+    {
+      return;
+    }
+
+    bool has_expired = false;
+    for(const auto& weak_subscriber : *snapshot)
     {
       if(auto subscriber = weak_subscriber.lock())
       {
@@ -62,26 +76,54 @@ public:
         subscriber.reset();
         (*callback)(args...);
       }
+      else
+      {
+        has_expired = true;
+      }
+    }
+
+    if(has_expired)
+    {
+      compact(snapshot);
     }
   }
 
 private:
+  using SubscriberList = std::vector<std::weak_ptr<Subscription>>;
+
   void removeExpired()
   {
-    for(auto it = subscribers_.begin(); it != subscribers_.end();)
+    subscribers_.erase(std::remove_if(subscribers_.begin(), subscribers_.end(),
+                                      [](const auto& weak_subscriber) {
+                                        return weak_subscriber.expired();
+                                      }),
+                       subscribers_.end());
+  }
+
+  void compact(const std::shared_ptr<const SubscriberList>& observed_snapshot)
+  {
+    std::shared_ptr<const SubscriberList> old_snapshot;
     {
-      if(it->expired())
+      const std::scoped_lock lock(mutex_);
+      if(snapshot_ != observed_snapshot)
       {
-        it = subscribers_.erase(it);
+        // Another thread already replaced snapshot_ (via subscribe or compact).
+        return;
       }
-      else
-      {
-        ++it;
-      }
+      removeExpired();
+      auto new_snapshot = subscribers_.empty() ?
+                              std::shared_ptr<const SubscriberList>{} :
+                              std::make_shared<const SubscriberList>(subscribers_);
+      old_snapshot = std::move(snapshot_);
+      snapshot_ = std::move(new_snapshot);
     }
   }
 
   std::mutex mutex_;
-  std::vector<std::weak_ptr<Subscription>> subscribers_;
+  SubscriberList subscribers_;
+  // Must remain the last member: Blackboard::Entry::update_signal is allocated
+  // inside the library, so keeping mutex_ and subscribers_ at their 4.11.0
+  // offsets preserves ABI for callers with an older inlined notify().
+  std::shared_ptr<const SubscriberList> snapshot_;
 };
 }  // namespace BT
