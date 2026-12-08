@@ -265,6 +265,13 @@ struct ExprBinaryArithmetic : ExprBase
       {
         NumericStringToNumber(rhs_v);
       }
+      // "-", "*" and "/" have no meaning for strings, so two numeric strings are
+      // used as numbers: "'3' - '1'" is 2. "+" on two strings still joins them.
+      else if(op != plus && lhs_v.isString() && rhs_v.isString())
+      {
+        NumericStringToNumber(lhs_v);
+        NumericStringToNumber(rhs_v);
+      }
     }
 
     if(rhs_v.isNumber() && lhs_v.isNumber())
