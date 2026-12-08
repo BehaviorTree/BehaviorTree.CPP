@@ -17,7 +17,12 @@
 
 #include <charconv>
 #include <cmath>
+#include <cstdint>
+#include <iomanip>
+#include <limits>
+#include <locale>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -68,6 +73,57 @@ inline void NumericStringToNumber(Any& value)
   {
     value = Any(dbl_val);
   }
+}
+
+// Shortest text that reads back as the same double, from a classic-locale
+// stream: add digits until parseDouble reads the text back unchanged. Used
+// where the library has no std::to_chars for double (e.g. Apple's libc++).
+inline std::string ShortestDoubleTextWithStream(double number)
+{
+  std::string text;
+  for(int precision = 1; precision <= std::numeric_limits<double>::max_digits10;
+      ++precision)
+  {
+    std::ostringstream stream;
+    stream.imbue(std::locale::classic());
+    stream << std::setprecision(precision) << number;
+    text = stream.str();
+    double read_back = 0.0;
+    if(parseDouble(text, read_back, /*require_full_consumption=*/true) &&
+       read_back == number)
+    {
+      break;
+    }
+  }
+  return text;
+}
+
+// Text of a number for the ".." operator. A whole number has no fraction, so
+// "1 + 1" joins as "2" rather than "2.000000"; any other value gets the
+// shortest text that reads back as the same double. Independent of the locale.
+inline std::string NumberToConcatString(const Any& value)
+{
+  if(value.type() != typeid(double))
+  {
+    return value.cast<std::string>();
+  }
+  const double number = value.cast<double>();
+  // Below 2^53 every whole double is exact, and the cast to int64_t is defined.
+  constexpr double kExactIntegerLimit = 9007199254740992.0;
+  if(std::isfinite(number) && std::trunc(number) == number &&
+     std::abs(number) < kExactIntegerLimit)
+  {
+    return std::to_string(static_cast<int64_t>(number));
+  }
+#if __cpp_lib_to_chars >= 201611L
+  char buffer[32];
+  const auto [ptr, ec] = std::to_chars(buffer, buffer + sizeof(buffer), number);
+  if(ec == std::errc())
+  {
+    return std::string(buffer, ptr);
+  }
+#endif
+  return ShortestDoubleTextWithStream(number);
 }
 
 struct ExprBase
@@ -253,6 +309,20 @@ struct ExprBinaryArithmetic : ExprBase
       throw RuntimeError(ErrorNotInit("right", opStr()));
     }
 
+    // ".." joins the text of strings and numbers, two numbers included
+    // ("1 .. 2" is "12"). The arithmetic branch below has no case for it.
+    if(op == concat)
+    {
+      if((lhs_v.isString() || lhs_v.isNumber()) && (rhs_v.isString() || rhs_v.isNumber()))
+      {
+        const auto text = [](const Any& v) {
+          return v.isString() ? v.cast<std::string>() : NumberToConcatString(v);
+        };
+        return Any(text(lhs_v) + text(rhs_v));
+      }
+      throw RuntimeError("Operation not permitted");
+    }
+
     // A numeric string mixed with a number is used as that number, e.g. the
     // literal SubTree port int_val="42" in "int_val + 1"
     if(op == plus || op == minus || op == times || op == div)
@@ -335,12 +405,6 @@ struct ExprBinaryArithmetic : ExprBase
       }
     }
     else if(rhs_v.isString() && lhs_v.isString() && op == plus)
-    {
-      return Any(lhs_v.cast<std::string>() + rhs_v.cast<std::string>());
-    }
-    else if(op == concat && ((rhs_v.isString() && lhs_v.isString()) ||
-                             (rhs_v.isString() && lhs_v.isNumber()) ||
-                             (rhs_v.isNumber() && lhs_v.isString())))
     {
       return Any(lhs_v.cast<std::string>() + rhs_v.cast<std::string>());
     }

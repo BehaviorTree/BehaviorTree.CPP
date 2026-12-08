@@ -350,6 +350,41 @@ TEST(ParserTest, NumericStringArithmetic)
   EXPECT_ANY_THROW(GetResult("int_str & 1"));
 }
 
+TEST(ParserTest, ConcatJoinsNumbers)
+{
+  BT::Ast::Environment environment = { BT::Blackboard::create(), {} };
+
+  auto GetResult = [&environment](const char* text) -> BT::Any {
+    return GetScriptResult(environment, text);
+  };
+
+  // two numbers join, instead of giving an empty value
+  EXPECT_EQ(GetResult("1 .. 2").cast<std::string>(), "12");
+  EXPECT_EQ(GetResult("a := 1; b := 2; a .. b").cast<std::string>(), "12");
+  EXPECT_EQ(GetResult("r := 1 .. 2; r").cast<std::string>(), "12");
+
+  // a whole number has no fraction
+  EXPECT_EQ(GetResult("c := 1 + 1; c .. ''").cast<std::string>(), "2");
+  EXPECT_EQ(GetResult("'count: ' .. (3 * 2)").cast<std::string>(), "count: 6");
+  EXPECT_EQ(GetResult("'n' .. -3").cast<std::string>(), "n-3");
+
+  // any other number gets the shortest text that reads back the same
+  EXPECT_EQ(GetResult("'v' .. 1.5").cast<std::string>(), "v1.5");
+  EXPECT_EQ(GetResult("'x' .. 0.1").cast<std::string>(), "x0.1");
+  EXPECT_EQ(GetResult("'x' .. (1 / 3)").cast<std::string>(), "x0.3333333333333333");
+}
+
+// The text that ".." uses where the library has no std::to_chars for double,
+// tested on every platform.
+TEST(ParserTest, ShortestDoubleTextWithStream)
+{
+  EXPECT_EQ(BT::Ast::ShortestDoubleTextWithStream(0.1), "0.1");
+  EXPECT_EQ(BT::Ast::ShortestDoubleTextWithStream(1.5), "1.5");
+  EXPECT_EQ(BT::Ast::ShortestDoubleTextWithStream(1.0 / 3.0), "0.3333333333333333");
+  EXPECT_EQ(BT::Ast::ShortestDoubleTextWithStream(-2.25), "-2.25");
+  EXPECT_EQ(BT::Ast::ShortestDoubleTextWithStream(1e-5), "1e-05");
+}
+
 TEST(ParserTest, NotInitializedComparison)
 {
   BT::Ast::Environment environment = { BT::Blackboard::create(), {} };
