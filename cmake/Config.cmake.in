@@ -1,8 +1,13 @@
 @PACKAGE_INIT@
 
+include(CMakeFindDependencyMacro)
+
 if(NOT "@USE_VENDORED_JSON@")
-    include(CMakeFindDependencyMacro)
     find_dependency(nlohmann_json 3.10)
+endif()
+
+if(NOT "@USE_VENDORED_MAGIC_ENUM@")
+    find_dependency(magic_enum 0.9)
 endif()
 
 include("${CMAKE_CURRENT_LIST_DIR}/@PROJECT_NAME@Targets.cmake")
