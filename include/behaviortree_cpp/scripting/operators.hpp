@@ -676,6 +676,18 @@ struct ExprAssignment : ExprBase
     // temporary use
     Any temp_variable = *dst_ptr;
 
+    // An entry that a script created can hold a numeric string, e.g. after
+    // "a := '1'". With a number on the right, use it as that number, as the
+    // binary operators do; the entry then holds the result as a number.
+    // An entry with a declared type keeps that type.
+    const bool numeric_string_in_untyped_entry =
+        value.isNumber() && temp_variable.isString() &&
+        entry->info.type() == typeid(AnyTypeAllowed);
+    if(numeric_string_in_untyped_entry)
+    {
+      NumericStringToNumber(temp_variable);
+    }
+
     if(value.isNumber())
     {
       if(!temp_variable.isNumber())
@@ -718,7 +730,14 @@ struct ExprAssignment : ExprBase
       }
     }
 
-    temp_variable.copyInto(*dst_ptr);
+    if(numeric_string_in_untyped_entry)
+    {
+      *dst_ptr = temp_variable;
+    }
+    else
+    {
+      temp_variable.copyInto(*dst_ptr);
+    }
     entry->sequence_id++;
     entry->stamp = std::chrono::steady_clock::now().time_since_epoch();
     const Any result = *dst_ptr;

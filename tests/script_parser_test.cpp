@@ -789,6 +789,34 @@ TEST(ParserTest, AssignStringWhileEntryIsUnset)
   EXPECT_EQ(bb->getEntry("x"), nullptr);
 }
 
+TEST(ParserTest, CompoundAssignmentOnNumericString)
+{
+  BT::Ast::Environment environment = { BT::Blackboard::create(), {} };
+
+  auto GetResult = [&environment](const char* text) -> BT::Any {
+    return GetScriptResult(environment, text);
+  };
+
+  // an entry a script created uses its numeric string as a number
+  EXPECT_EQ(GetResult("a := '1'; a += 1; a").cast<double>(), 2.0);
+  EXPECT_TRUE(GetResult("a").isNumber());
+  EXPECT_EQ(GetResult("b := '10'; b -= 4; b").cast<double>(), 6.0);
+  EXPECT_EQ(GetResult("c := '1.5'; c *= 2; c").cast<double>(), 3.0);
+  EXPECT_EQ(GetResult("d := '3'; d /= 2; d").cast<double>(), 1.5);
+
+  // the whole string must be a number
+  EXPECT_ANY_THROW(GetResult("e := 'x'; e += 1"));
+  EXPECT_ANY_THROW(GetResult("f := '3 apples'; f += 1"));
+
+  // unchanged: "+=" with a string joins, and an entry with a declared type keeps it
+  EXPECT_EQ(GetResult("g := '1'; g += '2'; g").cast<std::string>(), "12");
+  environment.vars->createEntry(
+      "typed", BT::PortInfo(BT::PortDirection::INOUT, typeid(std::string), {}));
+  environment.vars->set("typed", std::string("5"));
+  EXPECT_ANY_THROW(GetResult("typed += 1"));
+  EXPECT_EQ(environment.vars->get<std::string>("typed"), "5");
+}
+
 TEST(ParserTest, TernaryExpressions)
 {
   BT::Ast::Environment env = { BT::Blackboard::create(), {} };
