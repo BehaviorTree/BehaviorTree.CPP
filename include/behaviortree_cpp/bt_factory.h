@@ -20,7 +20,16 @@
 #else
 #include "behaviortree_cpp/contrib/json.hpp"
 #endif
+#ifdef BTCPP_SYSTEM_MAGIC_ENUM
+// magic_enum 0.9.6 moved its headers into a magic_enum/ subdirectory
+#if __has_include(<magic_enum/magic_enum.hpp>)
+#include <magic_enum/magic_enum.hpp>
+#else
+#include <magic_enum.hpp>
+#endif
+#else
 #include "behaviortree_cpp/contrib/magic_enum.hpp"
+#endif
 #include "behaviortree_cpp/utils/polymorphic_cast_registry.hpp"
 
 #include <filesystem>
