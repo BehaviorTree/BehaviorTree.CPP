@@ -369,6 +369,31 @@ TEST(ParserTest, NotInitializedComparison)
   EXPECT_ANY_THROW(GetResult("x += 1"));
 }
 
+TEST(ParserTest, NumericStringsWithMinusTimesDiv)
+{
+  BT::Ast::Environment environment = { BT::Blackboard::create(), {} };
+
+  auto GetResult = [&environment](const char* text) -> BT::Any {
+    return GetScriptResult(environment, text);
+  };
+  environment.vars->set("int_str", std::string("42"));
+  environment.vars->set("dbl_str", std::string("1.5"));
+
+  // "-", "*" and "/" use two numeric strings as numbers
+  EXPECT_EQ(GetResult("'1' - '2'").cast<double>(), -1.0);
+  EXPECT_EQ(GetResult("'3' * '2'").cast<double>(), 6.0);
+  EXPECT_EQ(GetResult("'1' / '2'").cast<double>(), 0.5);
+  EXPECT_EQ(GetResult("int_str - dbl_str").cast<double>(), 40.5);
+
+  // the whole of each string must be a number
+  EXPECT_ANY_THROW(GetResult("'3' - 'x'"));
+  EXPECT_ANY_THROW(GetResult("'3 apples' - '1'"));
+  EXPECT_ANY_THROW(GetResult("'abc' * 'b'"));
+
+  // unchanged: "+" joins two strings
+  EXPECT_EQ(GetResult("'1' + '2'").cast<std::string>(), "12");
+}
+
 TEST(ParserTest, EnumsBasic)
 {
   BT::Ast::Environment environment = { BT::Blackboard::create(), {} };
