@@ -1,6 +1,6 @@
 <map id="BT::SwitchNode&lt; NUM_CASES &gt;" name="BT::SwitchNode&lt; NUM_CASES &gt;">
-<area shape="rect" id="node1" title=" " alt="" coords="5,256,176,296"/>
-<area shape="rect" id="node2" href="$d6/ddb/class_b_t_1_1_control_node.html" title="The ControlNode is the base class for nodes that can have multiple children." alt="" coords="27,181,154,207"/>
-<area shape="rect" id="node3" href="$da/d61/class_b_t_1_1_tree_node.html" title="Abstract base class for Behavior Tree Nodes." alt="" coords="37,5,144,31"/>
-<area shape="rect" id="node4" title=" " alt="" coords="107,93,325,119"/>
+<area shape="rect" id="node1" title=" " alt="" coords="5,268,175,312"/>
+<area shape="rect" id="node2" href="$d6/ddb/class_b_t_1_1_control_node.html" title="The ControlNode is the base class for nodes that can have multiple children." alt="" coords="27,191,153,218"/>
+<area shape="rect" id="node3" href="$da/d61/class_b_t_1_1_tree_node.html" title="Abstract base class for Behavior Tree Nodes." alt="" coords="37,5,143,33"/>
+<area shape="rect" id="node4" title=" " alt="" coords="106,98,322,126"/>
 </map>

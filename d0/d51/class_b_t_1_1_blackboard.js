@@ -10,5 +10,6 @@ var class_b_t_1_1_blackboard =
     [ "set", "d0/d51/class_b_t_1_1_blackboard.html#a0733879e096350bf7f77d1fb583d325b", null ],
     [ "setPolymorphicCastRegistry", "d0/d51/class_b_t_1_1_blackboard.html#aae60593f6f4a4b94f0542e6a898df295", null ],
     [ "subscribeToEntry", "d0/d51/class_b_t_1_1_blackboard.html#a539660ed774f2144308dee30956210d8", null ],
-    [ "tryCastWithPolymorphicFallback", "d0/d51/class_b_t_1_1_blackboard.html#abbdfba5667fd8bab97732bfff885fc04", null ]
+    [ "tryCastWithPolymorphicFallback", "d0/d51/class_b_t_1_1_blackboard.html#abbdfba5667fd8bab97732bfff885fc04", null ],
+    [ "unset", "d0/d51/class_b_t_1_1_blackboard.html#ab3f4058b67571fb02aebe2e71280a1ff", null ]
 ];

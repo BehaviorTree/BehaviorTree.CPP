@@ -186,8 +186,7 @@ template&lt;typename T &gt; </td></tr>
 <tr class="separator:a539660ed774f2144308dee30956210d8"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a887801bd0da9db0277327ca10ec35eac"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d0/d51/class_b_t_1_1_blackboard.html#a887801bd0da9db0277327ca10ec35eac">notifyEntryUpdated</a> (const std::string &amp;key)</td></tr>
 <tr class="separator:a887801bd0da9db0277327ca10ec35eac"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:ab3f4058b67571fb02aebe2e71280a1ff"><td class="memItemLeft" align="right" valign="top"><a id="ab3f4058b67571fb02aebe2e71280a1ff" name="ab3f4058b67571fb02aebe2e71280a1ff"></a>
-void&#160;</td><td class="memItemRight" valign="bottom"><b>unset</b> (const std::string &amp;key)</td></tr>
+<tr class="memitem:ab3f4058b67571fb02aebe2e71280a1ff"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d0/d51/class_b_t_1_1_blackboard.html#ab3f4058b67571fb02aebe2e71280a1ff">unset</a> (const std::string &amp;key)</td></tr>
 <tr class="separator:ab3f4058b67571fb02aebe2e71280a1ff"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a6a65a6d5e40771e5e3e6a63d119edd03"><td class="memItemLeft" align="right" valign="top"><a id="a6a65a6d5e40771e5e3e6a63d119edd03" name="a6a65a6d5e40771e5e3e6a63d119edd03"></a>
 const <a class="el" href="../../d0/d34/class_b_t_1_1_type_info.html">TypeInfo</a> *&#160;</td><td class="memItemRight" valign="bottom"><b>entryInfo</b> (const std::string &amp;key)</td></tr>
@@ -447,7 +446,7 @@ template&lt;typename T &gt; </div>
         </tr>
       </table>
 </div><div class="memdoc">
-<p>Subscribe to successful writes to the entry of a key. Subtree remapping and root keys are resolved at subscription time. If the entry doesn't exist, a generic (<a class="el" href="../../d4/df1/struct_b_t_1_1_any_type_allowed.html">AnyTypeAllowed</a>) one is created: the first strongly typed write sets its type, as usual. The subscription is bound to that entry: unset() drops it and a re-created entry is not observed. No initial notification is sent, and assigning the same value still notifies. Writes compiled against headers older than this API do not notify.</p>
+<p>Subscribe to successful writes to the entry of a key. Subtree remapping and root keys are resolved at subscription time. If the entry doesn't exist, a generic (<a class="el" href="../../d4/df1/struct_b_t_1_1_any_type_allowed.html">AnyTypeAllowed</a>) one is created: the first strongly typed write sets its type, as usual. The subscription is bound to that entry: <a class="el" href="../../d0/d51/class_b_t_1_1_blackboard.html#ab3f4058b67571fb02aebe2e71280a1ff">unset()</a> drops it and a re-created entry is not observed. No initial notification is sent, and assigning the same value still notifies. Writes compiled against headers older than this API do not notify.</p>
 <p>Callbacks run synchronously on the writer's thread, outside blackboard locks, and may read the latest value. Concurrent writers may invoke a callback concurrently; intermediate values are not retained. Exceptions propagate to the writer after the value has been stored. Resetting the handle prevents future calls but does not wait for a call already in progress. Stop writers before destroying callback targets. </p>
 
 </div>
@@ -480,6 +479,33 @@ template&lt;typename T &gt; </div>
 
 <p>Cast <a class="el" href="../../d7/df4/class_b_t_1_1_any.html">Any</a> value with polymorphic fallback for shared_ptr types. </p>
 <p>First attempts a direct cast. If that fails and T is a shared_ptr type, tries a polymorphic cast via the registry. Returns Expected with error on failure. </p>
+
+</div>
+</div>
+<a id="ab3f4058b67571fb02aebe2e71280a1ff" name="ab3f4058b67571fb02aebe2e71280a1ff"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ab3f4058b67571fb02aebe2e71280a1ff">&#9670;&#160;</a></span>unset()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">void BT::Blackboard::unset </td>
+          <td>(</td>
+          <td class="paramtype">const std::string &amp;&#160;</td>
+          <td class="paramname"><em>key</em></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+<p>Remove the entry resolved by getEntry(), including SubTree remaps and '@' root keys. A missing entry is a no-op. </p>
 
 </div>
 </div>
