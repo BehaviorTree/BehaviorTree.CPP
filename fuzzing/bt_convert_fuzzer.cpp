@@ -28,18 +28,19 @@
 
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 {
-  if(size < 8)
+  if(size < 1)
   {
     return 0;
   }
   FuzzedDataProvider fdp(data, size);
 
-  const std::string text = fdp.ConsumeRandomLengthString();
+  const uint8_t selector = fdp.ConsumeIntegralInRange<uint8_t>(0, 19);
+  const std::string text = fdp.ConsumeRemainingBytesAsString();
   const BT::StringView sv(text);
 
   try
   {
-    switch(fdp.ConsumeIntegralInRange<uint8_t>(0, 19))
+    switch(selector)
     {
       case 0:
         (void)BT::convertFromString<std::string>(sv);
