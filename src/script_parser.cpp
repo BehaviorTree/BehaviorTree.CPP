@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <string_view>
 
 namespace BT
 {
@@ -26,7 +27,8 @@ namespace Scripting
 class ScriptParser
 {
 public:
-  explicit ScriptParser(std::vector<Token> tokens) : tokens_(std::move(tokens))
+  ScriptParser(std::string_view source, std::vector<Token> tokens)
+    : source_(source), tokens_(std::move(tokens))
   {}
 
   std::vector<Ast::expr_ptr> parseAll()
@@ -45,6 +47,7 @@ public:
   }
 
 private:
+  std::string_view source_;
   std::vector<Token> tokens_;
   size_t current_ = 0;
   int depth_ = 0;
@@ -278,10 +281,14 @@ private:
       advance();
       return std::make_shared<Ast::ExprLiteral>(Any(std::string(tok.text)));
     }
-    // Identifier
+    // Identifier, or call of a built-in function when followed by '(' on the same line
     if(tok.type == TokenType::Identifier)
     {
       advance();
+      if(check(TokenType::LeftParen) && !hasLineBreakBetween(tok, peek()))
+      {
+        return parseFunctionCall(tok);
+      }
       return std::make_shared<Ast::ExprName>(std::string(tok.text));
     }
     // Error token from tokenizer
@@ -357,6 +364,57 @@ private:
     --depth_;
     height_ = left_height;
     return left;
+  }
+
+  [[nodiscard]] bool hasLineBreakBetween(const Token& first, const Token& second) const
+  {
+    const size_t gap_start = first.pos + first.text.size();
+    if(gap_start >= second.pos || second.pos > source_.size())
+    {
+      return false;
+    }
+    const auto gap = source_.substr(gap_start, second.pos - gap_start);
+    return gap.find('\n') != std::string_view::npos ||
+           gap.find('\r') != std::string_view::npos;
+  }
+
+  Ast::expr_ptr parseFunctionCall(const Token& name_tok)
+  {
+    const auto* builtin = Ast::ExprFunctionCall::findBuiltin(name_tok.text);
+    if(builtin == nullptr)
+    {
+      throw RuntimeError(StrCat("Unknown function '", name_tok.text, "' at position ",
+                                std::to_string(name_tok.pos)));
+    }
+    advance();  // consume '('
+
+    std::vector<Ast::expr_ptr> args;
+    int max_height = 0;
+    if(!check(TokenType::RightParen))
+    {
+      while(true)
+      {
+        args.push_back(parseExpr(0));
+        max_height = std::max(max_height, height_);
+        if(!check(TokenType::Comma))
+        {
+          break;
+        }
+        advance();  // consume ','
+      }
+    }
+    expect(TokenType::RightParen, "expected ',' or ')' in function call");
+
+    if(args.size() != builtin->arity)
+    {
+      throw RuntimeError(StrCat("Function '", name_tok.text, "' at position ",
+                                std::to_string(name_tok.pos), " expects ",
+                                std::to_string(builtin->arity), " argument(s), got ",
+                                std::to_string(args.size())));
+    }
+    height_ = max_height;
+    height_ = combinedHeight(0);
+    return std::make_shared<Ast::ExprFunctionCall>(*builtin, std::move(args));
   }
 
   Ast::expr_ptr parseAssignment(Ast::expr_ptr left)
@@ -489,7 +547,7 @@ private:
 std::vector<Ast::expr_ptr> parseStatements(const std::string& script)
 {
   auto tokens = tokenize(script);
-  ScriptParser parser(std::move(tokens));
+  ScriptParser parser(script, std::move(tokens));
   return parser.parseAll();
 }
 

@@ -213,6 +213,8 @@ TokenType matchSingleCharOp(char c)
       return TokenType::RightParen;
     case ';':
       return TokenType::Semicolon;
+    case ',':
+      return TokenType::Comma;
     default:
       return TokenType::Error;
   }

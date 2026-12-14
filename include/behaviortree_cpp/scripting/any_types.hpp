@@ -69,7 +69,9 @@ enum class TokenType
   Semicolon,
   // Control
   EndOfInput,
-  Error
+  Error,
+  // Trailing additions keep existing enumerator values stable
+  Comma
 };
 
 /// Lightweight token referencing the source string via string_view.
