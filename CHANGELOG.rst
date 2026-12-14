@@ -2,6 +2,81 @@
 Changelog for package behaviortree_cpp
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* OSS-Fuzz: Create new fuzzer/corpus/dict targets xml processing (`#1279 <https://github.com/BehaviorTree/BehaviorTree.CPP/issues/1279>`_)
+  * OSS-Fuzz: Create new fuzzer/corpus/dict targets xml processing
+  * Fix ParallelAll port, Script leaf, MODE_A enum, and raw parse path in xml roundtrip fuzzer
+  ---------
+  Co-authored-by: Davide Faconti <davide.faconti@gmail.com>
+* Join numbers with the .. script operator, and print whole numbers without a fraction (`#1311 <https://github.com/BehaviorTree/BehaviorTree.CPP/issues/1311>`_)
+  * Join numbers with the .. script operator, and print whole numbers without a fraction
+  "1 .. 2" returned an empty value, because two numbers took the arithmetic
+  branch, which has no case for "..". ".." now joins any mix of strings and
+  numbers. A whole double joins without a fraction, so "(1 + 1) .. ''" is
+  "2", not "2.000000"; any other double gets its shortest exact text,
+  independent of the locale.
+  * Handle float values, non-finite doubles, and reuse stream in concat formatting
+  ---------
+  Co-authored-by: Davide Faconti <davide.faconti@gmail.com>
+* Count SubTree chaining toward the XML nesting depth limit (`#1309 <https://github.com/BehaviorTree/BehaviorTree.CPP/issues/1309>`_)
+  * Count SubTree chaining toward the XML nesting depth limit
+  * Count a SubTree as two nesting levels so the depth limit holds on small stacks
+  * Rename outer depth parameter to initial_depth to avoid -Wshadow
+  ---------
+  Co-authored-by: Davide Faconti <davide.faconti@gmail.com>
+* Prevent concurrent and reentrant tree halts from interrupting cleanup (`#1296 <https://github.com/BehaviorTree/BehaviorTree.CPP/issues/1296>`_)
+  * Prevent concurrent and reentrant tree halts from interrupting cleanup
+  Guard the full tree halt so concurrent and reentrant calls cannot interrupt a cleanup callback. Preserve wakeup and exception handling and cover both cases with deterministic regressions.
+  * Guard Finally cleanup during parent-initiated and direct halts
+  ---------
+  Co-authored-by: Davide Faconti <davide.faconti@gmail.com>
+* OSS-Fuzz: Add new fuzzer/corpus/dict targets tree convertion (`#1278 <https://github.com/BehaviorTree/BehaviorTree.CPP/issues/1278>`_)
+  * OSS-Fuzz: Add new fuzzer/corpus/dict targets tree convertion
+  * Fix formatting
+  * Trim down to stage 1 only
+  * fuzz: consume type selector before remaining string in bt_convert_fuzzer
+  ---------
+  Co-authored-by: Davide Faconti <davide.faconti@gmail.com>
+* perf: avoid heap allocations in ThreadSafeSignal::notify() while preserving ABI (`#1315 <https://github.com/BehaviorTree/BehaviorTree.CPP/issues/1315>`_)
+  * perf: avoid heap allocations in ThreadSafeSignal::notify() while preserving ABI
+  * perf: use uninitialized InlineSnapshot buffer to avoid unused slot construction
+* Option to properly depend on magic_enum (`#1314 <https://github.com/BehaviorTree/BehaviorTree.CPP/issues/1314>`_)
+* Accept double-quoted string literals in scripts again (`#1306 <https://github.com/BehaviorTree/BehaviorTree.CPP/issues/1306>`_)
+  The lexy grammar accepted both 'single' and "double" quoted strings (dsl::single_quoted | dsl::quoted in any_types.hpp). The hand-written tokenizer from `#1099 <https://github.com/BehaviorTree/BehaviorTree.CPP/issues/1099>`_ only recognizes single quotes, so scripts that worked in 4.8, such as label := "item "..index, now fail with Invalid token '"'. Recognize both delimiters and require the closing quote to match the opening one.
+  Fixes `#1305 <https://github.com/BehaviorTree/BehaviorTree.CPP/issues/1305>`_
+  Co-authored-by: Griswald Brooks <griswald.brooks@gmail.com>
+* Test that VerifyXML reports the line of a nested error (`#1304 <https://github.com/BehaviorTree/BehaviorTree.CPP/issues/1304>`_)
+  Covers the recursive check and the ReactiveSequence async-child scan, each with the offending node a few levels below the BehaviorTree element.
+  Co-authored-by: Claude Opus 5 <noreply@anthropic.com>
+* minicoro: suppress the MSVC padding warning for _mco_fiber (`#1297 <https://github.com/BehaviorTree/BehaviorTree.CPP/issues/1297>`_)
+  C4324 is raised because the reverse-engineered CONTEXT field forces padding; the layout is intentional and the warning is not actionable. Keep it scoped to the struct.
+* Follow SubTree remapping and '@' root keys in Blackboard::unset (`#1303 <https://github.com/BehaviorTree/BehaviorTree.CPP/issues/1303>`_)
+  getEntry() and set() resolve a key through SubTree remapping, _autoremap and the '@' root prefix, but unset() only looked at local storage. An UnsetBlackboard inside a SubTree on a remapped key, or on "@key", did nothing and still returned SUCCESS. Resolve the key in unset() the same way getEntry() does. A missing entry is still a no-op, and private keys starting with '_' are not autoremapped.
+  Fixes `#1302 <https://github.com/BehaviorTree/BehaviorTree.CPP/issues/1302>`_
+  Co-authored-by: Shane Copenhagen <shane.copenhagen@picknik.ai>
+* Treat a SubTree model port with default="" as optional (`#1301 <https://github.com/BehaviorTree/BehaviorTree.CPP/issues/1301>`_)
+  A SubTree model port declared with an empty default, default="", was treated as mandatory, so a parent that did not remap it failed with "is defining a mandatory port called [...], but you are not remapping it". The check tested the default's string form rather than whether a default was declared, so "defaults to empty" and "no default" became the same case. Gate on the Any instead, as writeTreeNodesModelXML and the XSD generator already do.
+  Fixes `#1300 <https://github.com/BehaviorTree/BehaviorTree.CPP/issues/1300>`_
+  Co-authored-by: Claude Opus 5 <noreply@anthropic.com>
+* Resolve generic node IDs in VerifyXML's ReactiveSequence async-child check (`#1299 <https://github.com/BehaviorTree/BehaviorTree.CPP/issues/1299>`_)
+  VerifyXML's ReactiveSequence async-child scan read the child's tag name, so a generic <Action ID="Foo"/> looked up "Action" and was rejected as "Unknown node type: Action". Resolve the ID the way the recursive validation below already does. SubTree keeps its own node type, and a missing or empty ID keeps the old error.
+  Fixes `#1298 <https://github.com/BehaviorTree/BehaviorTree.CPP/issues/1298>`_
+  Co-authored-by: Noah Wardlow <noah.wardlow.0@gmail.com>
+  Co-authored-by: Claude Opus 5 <noreply@anthropic.com>
+* Fix IfThenElse not resetting children in 2-child config (`#1294 <https://github.com/BehaviorTree/BehaviorTree.CPP/issues/1294>`_)
+* Prevent redefinition of mtr_enabled (`#1291 <https://github.com/BehaviorTree/BehaviorTree.CPP/issues/1291>`_)
+* Honor pre- and post-conditions in ThreadedAction (`#1286 <https://github.com/BehaviorTree/BehaviorTree.CPP/issues/1286>`_)
+  `ThreadedAction::executeTick()` overrides `TreeNode::executeTick()`
+  without calling it, so the pre-conditions (`_skipIf`, `_failureIf`,
+  `_successIf`, `_while`, `_onlyIf`, `_onStart`) and the post-conditions
+  (`_onSuccess`, `_onFailure`, `_post`) were ignored on all subclasses of
+  `ThreadedAction`: e.g. a node with `_skipIf="true"` was still ticked.
+  Check them as `TreeNode::executeTick()` does. The pre- and post-tick
+  callbacks are still not called for threaded actions.
+  Co-authored-by: Gaël Écorchard <gael@km-robotics.cz>
+* Contributors: Arthur Chan, DV (David Vadovszki), Davide Faconti, Gaël Écorchard, Ladislav Škvarka, Sajjad Pakdamansavoji, SunBlack, Tim Clephas, Victor Voronin, Whathelp233, 渠超胜
+
 4.11.1 (2026-11-12)
 -------------------
 * Roll back a rejected XML load as a whole, and keep Tree's destructor from throwing (`#1289 <https://github.com/BehaviorTree/BehaviorTree.CPP/issues/1289>`_)
