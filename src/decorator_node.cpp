@@ -28,6 +28,10 @@ void DecoratorNode::setChild(TreeNode* child)
     throw BehaviorTreeException("Decorator [", name(), "] has already a child assigned");
   }
 
+  if(child != nullptr)
+  {
+    child->setParent(this);
+  }
   child_node_ = child;
 }
 

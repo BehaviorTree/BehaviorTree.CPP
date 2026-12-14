@@ -23,6 +23,10 @@ ControlNode::ControlNode(const std::string& name, const NodeConfig& config)
 
 void ControlNode::addChild(TreeNode* child)
 {
+  if(child != nullptr)
+  {
+    child->setParent(this);
+  }
   children_nodes_.push_back(child);
 }
 
