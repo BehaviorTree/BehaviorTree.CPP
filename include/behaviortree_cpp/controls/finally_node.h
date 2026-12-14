@@ -79,6 +79,13 @@ public:
 
   void halt() noexcept override;
 
+  /// True while halt() is actively running on this node (used to avoid
+  /// interrupting or resetting in-flight cleanup from a concurrent/reentrant halt).
+  [[nodiscard]] bool isHalting() const noexcept
+  {
+    return halting_.load();
+  }
+
 private:
   static constexpr unsigned kDefaultHaltTimeoutMsec = 0;
 
