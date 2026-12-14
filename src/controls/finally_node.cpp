@@ -86,8 +86,9 @@ void FinallyNode::halt() noexcept
   // A halt() that arrives while another one runs, e.g. Tree::haltTree() from a service thread
   // while the tick thread is in the halt_timeout_msec loop, returns at once without touching
   // children or state, so cleanup is never ticked concurrently. The first halt() still halts
-  // both children and resets this node when it is done; until then the caller's haltChild()
-  // already shows this node IDLE. Waiting for the first halt() instead would block a timer or
+  // both children and resets this node when it is done; until then, callers checking
+  // isHalting() (ControlNode, DecoratorNode, Tree::haltTree()) skip resetting status or
+  // descending into cleanup. Waiting for the first halt() instead would block a timer or
   // service thread for up to halt_timeout_msec, and deadlock on a re-entrant halt().
   bool expected = false;
   if(!halting_.compare_exchange_strong(expected, true))

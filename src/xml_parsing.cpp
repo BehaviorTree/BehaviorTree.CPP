@@ -241,7 +241,8 @@ struct XMLParser::PImpl
                                 const std::string& prefix_path, Tree& output_tree,
                                 Blackboard::Ptr blackboard,
                                 const TreeNode::Ptr& root_node,
-                                std::unordered_set<std::string>& ancestors);
+                                std::unordered_set<std::string>& ancestors,
+                                int initial_depth);
 
   void getPortsRecursively(const XMLElement* element,
                            std::vector<std::string>& output_ports);
@@ -722,7 +723,18 @@ void VerifyXML(const std::string& xml_text,
           for(auto child = node->FirstChildElement(); child != nullptr;
               child = child->NextSiblingElement())
           {
-            const std::string child_name = child->Name();
+            std::string child_name = child->Name();
+            // Generic node tags carry their registered name in ID, just as in
+            // the recursive validation below. SubTree keeps its own node type.
+            if(child_name == "Action" || child_name == "Condition" ||
+               child_name == "Control" || child_name == "Decorator")
+            {
+              const char* child_id = child->Attribute("ID");
+              if(child_id != nullptr && child_id[0] != '\0')
+              {
+                child_name = child_id;
+              }
+            }
             const auto child_search = registered_nodes.find(child_name);
             if(child_search == registered_nodes.end())
             {
@@ -809,7 +821,7 @@ Tree XMLParser::instantiateTree(const Blackboard::Ptr& root_blackboard,
 
   std::unordered_set<std::string> ancestors;
   _p->recursivelyCreateSubtree(main_tree_ID, {}, {}, output_tree, root_blackboard,
-                               TreeNode::Ptr(), ancestors);
+                               TreeNode::Ptr(), ancestors, 0);
   output_tree.initialize();
   return output_tree;
 }
@@ -1145,13 +1157,18 @@ TreeNode::Ptr XMLParser::PImpl::createNodeFromXML(const XMLElement* element,
 void BT::XMLParser::PImpl::recursivelyCreateSubtree(
     const std::string& tree_ID, const std::string& tree_path,
     const std::string& prefix_path, Tree& output_tree, Blackboard::Ptr blackboard,
-    const TreeNode::Ptr& root_node, std::unordered_set<std::string>& ancestors)
+    const TreeNode::Ptr& root_node, std::unordered_set<std::string>& ancestors,
+    int initial_depth)
 {
   if(!ancestors.insert(tree_ID).second)
   {
     throw RuntimeError("Recursive behavior tree cycle detected: tree '", tree_ID,
                        "' references itself (directly or indirectly)");
   }
+  // The limit covers the total depth: the XML nesting inside each tree plus
+  // the chain of nested SubTrees, because both recurse on the stack.
+  // A SubTree adds one more stack frame (this function), so it counts as
+  // two levels.
   constexpr int kMaxNestingDepth = 256;
   std::function<void(const TreeNode::Ptr&, Tree::Subtree::Ptr, std::string,
                      const XMLElement*, int)>
@@ -1164,7 +1181,8 @@ void BT::XMLParser::PImpl::recursivelyCreateSubtree(
       throw RuntimeError("Maximum XML nesting depth exceeded during tree "
                          "instantiation (limit: ",
                          std::to_string(kMaxNestingDepth),
-                         "). The XML is too deeply nested.");
+                         "). The XML, including nested SubTrees, is too deeply "
+                         "nested.");
     }
     // create the node
     auto node = createNodeFromXML(element, blackboard, parent_node, prefix, output_tree);
@@ -1238,7 +1256,7 @@ void BT::XMLParser::PImpl::recursivelyCreateSubtree(
           if(it == subtree_remapping.end() && !do_autoremap)
           {
             // remapping is not explicitly defined in the XML: use the model
-            if(port_info.defaultValueString().empty())
+            if(port_info.defaultValue().empty())
             {
               auto msg = StrCat("In the <TreeNodesModel> the <Subtree ID=\"", subtree_ID,
                                 "\"> is defining a mandatory port called [", port_name,
@@ -1304,7 +1322,7 @@ void BT::XMLParser::PImpl::recursivelyCreateSubtree(
       recursivelyCreateSubtree(subtree_ID,
                                subtree_path,        // name
                                subtree_path + "/",  //prefix
-                               output_tree, new_bb, node, ancestors);
+                               output_tree, new_bb, node, ancestors, depth + 2);
     }
   };
 
@@ -1325,7 +1343,7 @@ void BT::XMLParser::PImpl::recursivelyCreateSubtree(
   new_tree->tree_ID = tree_ID;
   output_tree.subtrees.push_back(new_tree);
 
-  recursiveStep(root_node, new_tree, prefix_path, root_element, 0);
+  recursiveStep(root_node, new_tree, prefix_path, root_element, initial_depth);
   ancestors.erase(tree_ID);
 }
 

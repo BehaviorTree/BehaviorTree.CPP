@@ -13,6 +13,8 @@
 
 #include "behaviortree_cpp/decorator_node.h"
 
+#include "behaviortree_cpp/controls/finally_node.h"
+
 namespace BT
 {
 DecoratorNode::DecoratorNode(const std::string& name, const NodeConfig& config)
@@ -59,6 +61,11 @@ void DecoratorNode::resetChild()
   if(child_node_->status() == NodeStatus::RUNNING)
   {
     child_node_->haltNode();
+  }
+  if(auto* finally_node = dynamic_cast<FinallyNode*>(child_node_);
+     finally_node != nullptr && finally_node->isHalting())
+  {
+    return;
   }
   child_node_->resetStatus();
 }

@@ -26,6 +26,7 @@ option(FORCE_STATIC_LINKING "Force static linking of all dependencies" OFF)
 option(USE_VENDORED_CPPZMQ "Use the bundled version of cppzmq" ON)
 option(USE_VENDORED_FLATBUFFERS "Use the bundled version of flatbuffers" ON)
 option(USE_VENDORED_JSON "Use the bundled version of nlohmann/json" ON)
+option(USE_VENDORED_MAGIC_ENUM "Use the bundled version of magic_enum" ON)
 option(USE_VENDORED_MINICORO "Use the bundled version of minicoro" ON)
 option(USE_VENDORED_MINITRACE "Use the bundled version of minitrace" ON)
 
@@ -136,6 +137,10 @@ endif()
 
 if(NOT USE_VENDORED_JSON)
     find_package(nlohmann_json 3.10 REQUIRED)
+endif()
+
+if(NOT USE_VENDORED_MAGIC_ENUM)
+    find_package(magic_enum 0.9 REQUIRED)
 endif()
 
 if(USE_VENDORED_MINICORO)
@@ -284,6 +289,12 @@ if(NOT USE_VENDORED_JSON)
     target_link_libraries(${BTCPP_LIBRARY} PUBLIC nlohmann_json::nlohmann_json)
 endif()
 
+if(NOT USE_VENDORED_MAGIC_ENUM)
+    # The public headers include the system magic_enum instead of the bundled copy
+    target_compile_definitions(${BTCPP_LIBRARY} PUBLIC BTCPP_SYSTEM_MAGIC_ENUM)
+    target_link_libraries(${BTCPP_LIBRARY} PUBLIC magic_enum::magic_enum)
+endif()
+
 target_compile_features(${BTCPP_LIBRARY} PUBLIC cxx_std_17)
 
 if(MSVC)
@@ -366,7 +377,12 @@ INSTALL(TARGETS ${BTCPP_LIBRARY}
 if(NOT USE_VENDORED_JSON)
     # Don't install the bundled copy: a user that doesn't get BTCPP_SYSTEM_JSON
     # must fail to compile, rather than mix two versions of nlohmann::json
-    set(BTCPP_INSTALL_EXCLUDE REGEX "contrib/json\\.hpp$" EXCLUDE)
+    list(APPEND BTCPP_INSTALL_EXCLUDE REGEX "contrib/json\\.hpp$" EXCLUDE)
+endif()
+
+if(NOT USE_VENDORED_MAGIC_ENUM)
+    # Same for magic_enum: a user without BTCPP_SYSTEM_MAGIC_ENUM must fail to compile
+    list(APPEND BTCPP_INSTALL_EXCLUDE REGEX "contrib/magic_enum\\.hpp$" EXCLUDE)
 endif()
 
 INSTALL( DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/include/

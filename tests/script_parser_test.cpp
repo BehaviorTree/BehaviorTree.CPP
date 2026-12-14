@@ -3,6 +3,7 @@
 #include "behaviortree_cpp/bt_factory.h"
 #include "behaviortree_cpp/scripting/operators.hpp"
 
+#include <limits>
 #include <tuple>
 
 #include <gtest/gtest.h>
@@ -85,6 +86,60 @@ TEST(ParserTest, AnyTypes)
   result = Parse("false");
   EXPECT_TRUE(result.has_value());
   EXPECT_EQ(result.value().cast<int>(), 0);
+}
+
+TEST(ParserTest, StringLiteralQuotes)
+{
+  struct TestCase
+  {
+    const char* script;
+    const char* expected;
+  };
+  const TestCase cases[] = {
+    { "'hello world '", "hello world " },
+    { R"("hello world ")", "hello world " },
+    { "''", "" },
+    { R"("")", "" },
+    { R"('say "hello"')", "say \"hello\"" },
+    { R"("it's ready")", "it's ready" },
+    { R"('single'.."double")", "singledouble" },
+  };
+  BT::Ast::Environment env = { BT::Blackboard::create(), {} };
+  for(const auto& test : cases)
+  {
+    SCOPED_TRACE(test.script);
+    auto result = BT::ParseScriptAndExecute(env, test.script);
+    ASSERT_TRUE(result.has_value());
+    EXPECT_EQ(result.value().cast<std::string>(), test.expected);
+  }
+
+  EXPECT_FALSE(BT::ValidateScript("'unterminated"));
+  EXPECT_FALSE(BT::ValidateScript(R"("unterminated)"));
+  EXPECT_FALSE(BT::ValidateScript(R"("mismatched')"));
+  EXPECT_FALSE(BT::ValidateScript(R"('mismatched")"));
+}
+
+TEST(ParserTest, DoubleQuotedStringsInXml)
+{
+  BT::BehaviorTreeFactory factory;
+  const std::string xml_text = R"(
+  <root BTCPP_format="4">
+    <BehaviorTree ID="Main">
+      <Sequence>
+        <Script code="label := &quot;item &quot;..index"/>
+        <AlwaysSuccess _failureIf="name != &quot;&quot;"/>
+        <AlwaysFailure _successIf="mode == &quot;on&quot;"/>
+      </Sequence>
+    </BehaviorTree>
+  </root>)";
+  auto blackboard = BT::Blackboard::create();
+  blackboard->set("index", 2);
+  blackboard->set("name", std::string(""));
+  blackboard->set("mode", std::string("on"));
+  auto tree = factory.createTreeFromText(xml_text, blackboard);
+
+  EXPECT_EQ(tree.tickWhileRunning(), BT::NodeStatus::SUCCESS);
+  EXPECT_EQ(blackboard->get<std::string>("label"), "item 2");
 }
 
 TEST(ParserTest, AnyTypes_Failing)
@@ -348,6 +403,67 @@ TEST(ParserTest, NumericStringArithmetic)
   EXPECT_EQ(GetResult("int_str + int_str").cast<std::string>(), "4242");
   EXPECT_EQ(GetResult("int_str .. 1").cast<std::string>(), "421");
   EXPECT_ANY_THROW(GetResult("int_str & 1"));
+}
+
+TEST(ParserTest, ConcatJoinsNumbers)
+{
+  BT::Ast::Environment environment = { BT::Blackboard::create(), {} };
+
+  auto GetResult = [&environment](const char* text) -> BT::Any {
+    return GetScriptResult(environment, text);
+  };
+
+  // two numbers join, instead of giving an empty value
+  EXPECT_EQ(GetResult("1 .. 2").cast<std::string>(), "12");
+  EXPECT_EQ(GetResult("a := 1; b := 2; a .. b").cast<std::string>(), "12");
+  EXPECT_EQ(GetResult("r := 1 .. 2; r").cast<std::string>(), "12");
+
+  // a whole number has no fraction
+  EXPECT_EQ(GetResult("c := 1 + 1; c .. ''").cast<std::string>(), "2");
+  EXPECT_EQ(GetResult("'count: ' .. (3 * 2)").cast<std::string>(), "count: 6");
+  EXPECT_EQ(GetResult("'n' .. -3").cast<std::string>(), "n-3");
+
+  // any other number gets the shortest text that reads back the same
+  EXPECT_EQ(GetResult("'v' .. 1.5").cast<std::string>(), "v1.5");
+  EXPECT_EQ(GetResult("'x' .. 0.1").cast<std::string>(), "x0.1");
+  EXPECT_EQ(GetResult("'x' .. (1 / 3)").cast<std::string>(), "x0.3333333333333333");
+
+  // float blackboard entries, -0.0, and non-finite doubles
+  auto bb = environment.vars;
+  bb->set<float>("f_whole", 2.0f);
+  bb->set<float>("f_frac", 0.1f);
+  EXPECT_EQ(GetResult("'f=' .. f_whole").cast<std::string>(), "f=2");
+  EXPECT_EQ(GetResult("'f=' .. f_frac").cast<std::string>(), "f=0.1");
+
+  bb->set<double>("neg_zero", -0.0);
+  bb->set<double>("nan_val", std::numeric_limits<double>::quiet_NaN());
+  bb->set<double>("inf_val", std::numeric_limits<double>::infinity());
+  bb->set<double>("ninf_val", -std::numeric_limits<double>::infinity());
+  EXPECT_EQ(GetResult("'z=' .. neg_zero").cast<std::string>(), "z=0");
+  EXPECT_EQ(GetResult("'v=' .. nan_val").cast<std::string>(), "v=nan");
+  EXPECT_EQ(GetResult("'v=' .. inf_val").cast<std::string>(), "v=inf");
+  EXPECT_EQ(GetResult("'v=' .. ninf_val").cast<std::string>(), "v=-inf");
+}
+
+// The text that ".." uses where the library has no std::to_chars for double,
+// tested on every platform.
+TEST(ParserTest, ShortestDoubleTextWithStream)
+{
+  EXPECT_EQ(BT::Ast::ShortestDoubleTextWithStream(0.1), "0.1");
+  EXPECT_EQ(BT::Ast::ShortestDoubleTextWithStream(1.5), "1.5");
+  EXPECT_EQ(BT::Ast::ShortestDoubleTextWithStream(1.0 / 3.0), "0.3333333333333333");
+  EXPECT_EQ(BT::Ast::ShortestDoubleTextWithStream(-2.25), "-2.25");
+  EXPECT_EQ(BT::Ast::ShortestDoubleTextWithStream(1e-5), "1e-05");
+  EXPECT_EQ(BT::Ast::ShortestDoubleTextWithStream(-0.0), "0");
+  EXPECT_EQ(
+      BT::Ast::ShortestDoubleTextWithStream(std::numeric_limits<double>::quiet_NaN()),
+      "nan");
+  EXPECT_EQ(
+      BT::Ast::ShortestDoubleTextWithStream(std::numeric_limits<double>::infinity()),
+      "inf");
+  EXPECT_EQ(
+      BT::Ast::ShortestDoubleTextWithStream(-std::numeric_limits<double>::infinity()),
+      "-inf");
 }
 
 TEST(ParserTest, NotInitializedComparison)
