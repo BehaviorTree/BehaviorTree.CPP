@@ -87,6 +87,60 @@ TEST(ParserTest, AnyTypes)
   EXPECT_EQ(result.value().cast<int>(), 0);
 }
 
+TEST(ParserTest, StringLiteralQuotes)
+{
+  struct TestCase
+  {
+    const char* script;
+    const char* expected;
+  };
+  const TestCase cases[] = {
+    { "'hello world '", "hello world " },
+    { R"("hello world ")", "hello world " },
+    { "''", "" },
+    { R"("")", "" },
+    { R"('say "hello"')", "say \"hello\"" },
+    { R"("it's ready")", "it's ready" },
+    { R"('single'.."double")", "singledouble" },
+  };
+  BT::Ast::Environment env = { BT::Blackboard::create(), {} };
+  for(const auto& test : cases)
+  {
+    SCOPED_TRACE(test.script);
+    auto result = BT::ParseScriptAndExecute(env, test.script);
+    ASSERT_TRUE(result.has_value());
+    EXPECT_EQ(result.value().cast<std::string>(), test.expected);
+  }
+
+  EXPECT_FALSE(BT::ValidateScript("'unterminated"));
+  EXPECT_FALSE(BT::ValidateScript(R"("unterminated)"));
+  EXPECT_FALSE(BT::ValidateScript(R"("mismatched')"));
+  EXPECT_FALSE(BT::ValidateScript(R"('mismatched")"));
+}
+
+TEST(ParserTest, DoubleQuotedStringsInXml)
+{
+  BT::BehaviorTreeFactory factory;
+  const std::string xml_text = R"(
+  <root BTCPP_format="4">
+    <BehaviorTree ID="Main">
+      <Sequence>
+        <Script code="label := &quot;item &quot;..index"/>
+        <AlwaysSuccess _failureIf="name != &quot;&quot;"/>
+        <AlwaysFailure _successIf="mode == &quot;on&quot;"/>
+      </Sequence>
+    </BehaviorTree>
+  </root>)";
+  auto blackboard = BT::Blackboard::create();
+  blackboard->set("index", 2);
+  blackboard->set("name", std::string(""));
+  blackboard->set("mode", std::string("on"));
+  auto tree = factory.createTreeFromText(xml_text, blackboard);
+
+  EXPECT_EQ(tree.tickWhileRunning(), BT::NodeStatus::SUCCESS);
+  EXPECT_EQ(blackboard->get<std::string>("label"), "item 2");
+}
+
 TEST(ParserTest, AnyTypes_Failing)
 {
   EXPECT_FALSE(BT::ValidateScript("0X100g"));
