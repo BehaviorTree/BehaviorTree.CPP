@@ -4,6 +4,7 @@
 #include "behaviortree_cpp/loggers/bt_observer.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -584,7 +585,7 @@ public:
   }
 };
 
-long countOf(const std::vector<std::string>& log, const std::string& event)
+std::ptrdiff_t countOf(const std::vector<std::string>& log, const std::string& event)
 {
   return std::count(log.begin(), log.end(), event);
 }
@@ -682,4 +683,48 @@ TEST(Reactive, ConcurrentChildrenOfCustomControlAreNotHalted)
   EXPECT_EQ(countOf(log, "Replan:start"), 5);
   EXPECT_EQ(countOf(log, "Follow:start"), 1);
   EXPECT_EQ(countOf(log, "Follow:halted"), 0);
+}
+
+TEST(Reactive, GenericActionChildIsResolvedById)
+{
+  BT::BehaviorTreeFactory factory;
+  const std::string xml = R"(
+    <root BTCPP_format="4">
+      <BehaviorTree ID="Test">
+        <ReactiveSequence>
+          <Action ID="AlwaysSuccess"/>
+          <Condition ID="AlwaysSuccess"/>
+        </ReactiveSequence>
+      </BehaviorTree>
+    </root>)";
+
+  auto tree = factory.createTreeFromText(xml);
+  EXPECT_EQ(tree.tickExactlyOnce(), NodeStatus::SUCCESS);
+}
+
+TEST(Reactive, GenericAsyncChildrenAreStillRejected)
+{
+  // The async-child check must count generic tags by their ID, not ignore them.
+  BT::BehaviorTreeFactory factory;
+  const std::string xml = R"(
+    <root BTCPP_format="4">
+      <BehaviorTree ID="Test">
+        <ReactiveSequence>
+          <Control ID="AsyncSequence"><AlwaysSuccess/></Control>
+          <Control ID="AsyncSequence"><AlwaysSuccess/></Control>
+        </ReactiveSequence>
+      </BehaviorTree>
+    </root>)";
+
+  try
+  {
+    factory.registerBehaviorTreeFromText(xml);
+    FAIL() << "Expected multiple async children to be rejected";
+  }
+  catch(const BT::RuntimeError& error)
+  {
+    EXPECT_NE(std::string(error.what()).find("more than one async child"),
+              std::string::npos)
+        << error.what();
+  }
 }

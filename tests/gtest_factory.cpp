@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <set>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -114,7 +115,8 @@ TEST(BehaviorTreeFactory, NotRegisteredNode)
 {
   BehaviorTreeFactory factory;
   ASSERT_ANY_THROW((void)factory.createTreeFromText(xml_text));
-  ASSERT_ANY_THROW(std::make_shared<BT::Tree>(factory.createTreeFromText(xml_text)));
+  ASSERT_ANY_THROW(std::ignore =
+                       std::make_shared<BT::Tree>(factory.createTreeFromText(xml_text)));
 }
 
 TEST(BehaviorTreeFactory, XMLParsingOrder)
@@ -366,14 +368,14 @@ TEST(BehaviorTreeFactory, CreateTreeFromFileWhichIncludesItself)
 {
   BehaviorTreeFactory factory;
   std::string path = FilePath("trees/self_include.xml");
-  ASSERT_THROW(factory.createTreeFromFile(path), RuntimeError);
+  ASSERT_THROW(std::ignore = factory.createTreeFromFile(path), RuntimeError);
 }
 
 TEST(BehaviorTreeFactory, CreateTreeFromFileWithCyclicIncludes)
 {
   BehaviorTreeFactory factory;
   std::string path = FilePath("trees/parent_include_child_cycle.xml");
-  ASSERT_THROW(factory.createTreeFromFile(path), RuntimeError);
+  ASSERT_THROW(std::ignore = factory.createTreeFromFile(path), RuntimeError);
 
   // a failed load must not leave stale state behind in the factory's parser
   Tree tree = factory.createTreeFromFile(FilePath("trees/parent_include_child.xml"));
@@ -1041,4 +1043,45 @@ TEST(BehaviorTreeFactory, TooManyNodesForUID)
   EXPECT_EQ(uids.size(), 65535u);
   EXPECT_EQ(uids.count(0), 0u);
   EXPECT_THROW((void)tree.getUID(), RuntimeError);
+}
+
+TEST(BehaviorTreeFactory, VerifyXMLReportsLineOfNestedError)
+{
+  // Each tree has one unregistered node, nested a few levels deep on line 6.
+  const char* nested = R"(<root BTCPP_format="4">
+  <BehaviorTree ID="Main">
+    <Sequence>
+      <Decorator ID="Inverter">
+        <Control ID="Fallback">
+          <Action ID="Missing"/>
+        </Control>
+      </Decorator>
+    </Sequence>
+  </BehaviorTree>
+</root>)";
+  const char* reactive = R"(<root BTCPP_format="4">
+  <BehaviorTree ID="Main">
+    <Sequence>
+      <Inverter>
+        <ReactiveSequence>
+          <Missing/>
+        </ReactiveSequence>
+      </Inverter>
+    </Sequence>
+  </BehaviorTree>
+</root>)";
+
+  for(const char* xml : { nested, reactive })
+  {
+    BehaviorTreeFactory factory;
+    try
+    {
+      factory.registerBehaviorTreeFromText(xml);
+      FAIL() << "Expected an unknown node error";
+    }
+    catch(const RuntimeError& e)
+    {
+      EXPECT_NE(std::string(e.what()).find("line 6"), std::string::npos) << e.what();
+    }
+  }
 }

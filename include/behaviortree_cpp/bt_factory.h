@@ -20,7 +20,16 @@
 #else
 #include "behaviortree_cpp/contrib/json.hpp"
 #endif
+#ifdef BTCPP_SYSTEM_MAGIC_ENUM
+// magic_enum 0.9.6 moved its headers into a magic_enum/ subdirectory
+#if __has_include(<magic_enum/magic_enum.hpp>)
+#include <magic_enum/magic_enum.hpp>
+#else
+#include <magic_enum.hpp>
+#endif
+#else
 #include "behaviortree_cpp/contrib/magic_enum.hpp"
+#endif
 #include "behaviortree_cpp/utils/polymorphic_cast_registry.hpp"
 
 #include <filesystem>
@@ -65,7 +74,7 @@ inline TreeNodeManifest CreateManifest(const std::string& ID,
 #endif
 
 #else
-#define BTCPP_EXPORT static
+#define BTCPP_EXPORT [[maybe_unused]] static
 #endif
 /* Use this macro to automatically register one or more custom Nodes
 * into a factory. For instance:
@@ -88,7 +97,7 @@ inline TreeNodeManifest CreateManifest(const std::string& ID,
   BTCPP_EXPORT void BT_RegisterNodesFromPlugin(BT::BehaviorTreeFactory& factory)
 // NOLINTEND(cppcoreguidelines-macro-usage,bugprone-macro-parentheses)
 
-constexpr const char* PLUGIN_SYMBOL = "BT_RegisterNodesFromPlugin";
+inline constexpr const char* PLUGIN_SYMBOL = "BT_RegisterNodesFromPlugin";
 
 bool WildcardMatch(const std::string& str, StringView filter);
 
@@ -122,6 +131,8 @@ public:
 
   void initialize();
 
+  /// Halt the tree and wake tickWhileRunning(). Concurrent or reentrant calls
+  /// return immediately while the first call is still halting the tree.
   void haltTree();
 
   [[nodiscard]] TreeNode* rootNode() const;

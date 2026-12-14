@@ -337,7 +337,19 @@ TEST(BlackboardTest, AnyPtrLockedSurvivesClear)
   auto locked = blackboard->getAnyLocked("value");
   ASSERT_TRUE(bool(locked));
 
-  blackboard->clear();
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable : 4996)
+#else
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#endif
+  blackboard->clear();  // deprecated, but still under test
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#else
+#pragma GCC diagnostic pop
+#endif
   ASSERT_TRUE(blackboard->getKeyNames().empty());
   ASSERT_EQ(locked.get()->cast<int>(), 42);
 }
@@ -1145,4 +1157,80 @@ TEST(BlackboardTest, SetThroughSubtreeRemappingChecksType)
   child_bb->addSubtreeRemapping("local_small", "small");
   ASSERT_NO_THROW(child_bb->set("local_small", 100));
   ASSERT_EQ(parent_bb->get<uint8_t>("small"), 100);
+}
+
+TEST(BlackboardTest, UnsetAutoRemappingKeepsPrivateKeysLocal)
+{
+  auto parent = Blackboard::create();
+  auto child = Blackboard::create(parent);
+  child->enableAutoRemapping(true);
+  parent->set("shared", 42);
+  parent->set("_private", 7);
+  child->set("_private", 1);
+
+  child->unset("shared");
+  child->unset("_private");
+  child->unset("_private");
+
+  EXPECT_EQ(parent->getEntry("shared"), nullptr);
+  EXPECT_EQ(child->getEntry("shared"), nullptr);
+  EXPECT_EQ(child->getEntry("_private"), nullptr);
+  EXPECT_EQ(parent->get<int>("_private"), 7);
+}
+
+TEST(BlackboardTest, UnsetFollowsNestedRemapping)
+{
+  auto root = Blackboard::create();
+  auto middle = Blackboard::create(root);
+  auto leaf = Blackboard::create(middle);
+  middle->addSubtreeRemapping("middle_key", "root_key");
+  leaf->addSubtreeRemapping("leaf_key", "middle_key");
+  root->set("root_key", 42);
+
+  leaf->unset("leaf_key");
+
+  EXPECT_EQ(root->getEntry("root_key"), nullptr);
+  EXPECT_EQ(middle->getEntry("middle_key"), nullptr);
+  EXPECT_EQ(leaf->getEntry("leaf_key"), nullptr);
+}
+
+TEST(BlackboardTest, UnsetBlackboardNodeClearsRemappedSubtreeVariable)
+{
+  // clang-format off
+
+  static const char* xml_text = R"(
+<root BTCPP_format="4" main_tree_to_execute="Main">
+  <BehaviorTree ID="Main">
+    <Sequence>
+      <Script code="remapped := 1; autoremapped := 2; root_key := 3"/>
+      <SubTree ID="ClearRemapped" inner="{remapped}"/>
+      <SubTree ID="ClearAutoremapped" _autoremap="true"/>
+      <SubTree ID="ClearRoot"/>
+    </Sequence>
+  </BehaviorTree>
+
+  <BehaviorTree ID="ClearRemapped">
+    <UnsetBlackboard key="inner"/>
+  </BehaviorTree>
+
+  <BehaviorTree ID="ClearAutoremapped">
+    <UnsetBlackboard key="autoremapped"/>
+  </BehaviorTree>
+
+  <BehaviorTree ID="ClearRoot">
+    <UnsetBlackboard key="@root_key"/>
+  </BehaviorTree>
+</root>
+)";
+
+  // clang-format on
+
+  BehaviorTreeFactory factory;
+  auto tree = factory.createTreeFromText(xml_text);
+  ASSERT_EQ(tree.tickWhileRunning(), NodeStatus::SUCCESS);
+
+  auto root = tree.rootBlackboard();
+  EXPECT_EQ(root->getEntry("remapped"), nullptr);
+  EXPECT_EQ(root->getEntry("autoremapped"), nullptr);
+  EXPECT_EQ(root->getEntry("root_key"), nullptr);
 }

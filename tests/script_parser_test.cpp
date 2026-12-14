@@ -3,6 +3,8 @@
 #include "behaviortree_cpp/bt_factory.h"
 #include "behaviortree_cpp/scripting/operators.hpp"
 
+#include <tuple>
+
 #include <gtest/gtest.h>
 
 #include "../sample_nodes/dummy_nodes.h"
@@ -83,6 +85,60 @@ TEST(ParserTest, AnyTypes)
   result = Parse("false");
   EXPECT_TRUE(result.has_value());
   EXPECT_EQ(result.value().cast<int>(), 0);
+}
+
+TEST(ParserTest, StringLiteralQuotes)
+{
+  struct TestCase
+  {
+    const char* script;
+    const char* expected;
+  };
+  const TestCase cases[] = {
+    { "'hello world '", "hello world " },
+    { R"("hello world ")", "hello world " },
+    { "''", "" },
+    { R"("")", "" },
+    { R"('say "hello"')", "say \"hello\"" },
+    { R"("it's ready")", "it's ready" },
+    { R"('single'.."double")", "singledouble" },
+  };
+  BT::Ast::Environment env = { BT::Blackboard::create(), {} };
+  for(const auto& test : cases)
+  {
+    SCOPED_TRACE(test.script);
+    auto result = BT::ParseScriptAndExecute(env, test.script);
+    ASSERT_TRUE(result.has_value());
+    EXPECT_EQ(result.value().cast<std::string>(), test.expected);
+  }
+
+  EXPECT_FALSE(BT::ValidateScript("'unterminated"));
+  EXPECT_FALSE(BT::ValidateScript(R"("unterminated)"));
+  EXPECT_FALSE(BT::ValidateScript(R"("mismatched')"));
+  EXPECT_FALSE(BT::ValidateScript(R"('mismatched")"));
+}
+
+TEST(ParserTest, DoubleQuotedStringsInXml)
+{
+  BT::BehaviorTreeFactory factory;
+  const std::string xml_text = R"(
+  <root BTCPP_format="4">
+    <BehaviorTree ID="Main">
+      <Sequence>
+        <Script code="label := &quot;item &quot;..index"/>
+        <AlwaysSuccess _failureIf="name != &quot;&quot;"/>
+        <AlwaysFailure _successIf="mode == &quot;on&quot;"/>
+      </Sequence>
+    </BehaviorTree>
+  </root>)";
+  auto blackboard = BT::Blackboard::create();
+  blackboard->set("index", 2);
+  blackboard->set("name", std::string(""));
+  blackboard->set("mode", std::string("on"));
+  auto tree = factory.createTreeFromText(xml_text, blackboard);
+
+  EXPECT_EQ(tree.tickWhileRunning(), BT::NodeStatus::SUCCESS);
+  EXPECT_EQ(blackboard->get<std::string>("label"), "item 2");
 }
 
 TEST(ParserTest, AnyTypes_Failing)
@@ -233,7 +289,7 @@ TEST(ParserTest, Equations)
   EXPECT_EQ(GetResult("y | x").cast<double>(), (5 | 3));
   EXPECT_EQ(GetResult("y ^ x").cast<double>(), (5 ^ 3));
 
-  EXPECT_ANY_THROW(auto res = GetResult("y ^ 5.1").cast<double>());
+  EXPECT_ANY_THROW(std::ignore = GetResult("y ^ 5.1").cast<double>());
 
   // test string variables
   EXPECT_EQ(GetResult("A:='hello'; B:=' '; C:='world'; A+B+C").cast<std::string>(), "hell"

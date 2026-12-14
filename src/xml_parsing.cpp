@@ -248,21 +248,31 @@ struct XMLParser::PImpl
 
   void loadDocImpl(XMLDocument* doc, bool add_includes);
 
-  // Load the document just appended to opened_documents. A document that is
-  // rejected (XML error, invalid tree) registers no tree, so forget it again:
-  // it would otherwise remain the "first opened document" that
-  // instantiateTree() reads main_tree_to_execute from, and a document that
-  // did not parse has no root element at all.
+  // Load the document just appended to opened_documents, all or nothing.
+  // Through <include>, one call loads several documents: on failure restore
+  // the state from before the call and drop every document it opened, so none
+  // stays the "first opened document" instantiateTree() reads
+  // main_tree_to_execute from (issues #1266, #1282).
   void loadLastDocImpl(bool add_includes)
   {
     const auto doc_it = std::prev(opened_documents.end());
+    auto roots_before = tree_roots;
+    auto sources_before = tree_sources;
+    auto models_before = subtree_models;
+    auto path_before = current_path;
+    const int suffix_before = suffix_count;
     try
     {
       loadDocImpl(doc_it->get(), add_includes);
     }
     catch(...)
     {
-      opened_documents.erase(doc_it);
+      tree_roots = std::move(roots_before);
+      tree_sources = std::move(sources_before);
+      subtree_models = std::move(models_before);
+      current_path = std::move(path_before);
+      suffix_count = suffix_before;
+      opened_documents.erase(doc_it, opened_documents.end());
       throw;
     }
   }
@@ -296,10 +306,6 @@ struct XMLParser::PImpl
 private:
   void loadSubtreeModel(const XMLElement* xml_root);
 };
-
-#if defined(__linux) || defined(__linux__)
-#pragma GCC diagnostic pop
-#endif
 
 XMLParser::XMLParser(const BehaviorTreeFactory& factory) : _p(new PImpl(factory))
 {}
@@ -470,7 +476,8 @@ void XMLParser::PImpl::loadDocImpl(XMLDocument* doc, bool add_includes)
 
     include_stack.push_back(std::move(include_key));
     next_doc->LoadFile(file_path.string().c_str());
-    loadLastDocImpl(add_includes);
+    // no rollback here: the top-level load call undoes the whole load
+    loadDocImpl(next_doc, add_includes);
     include_stack.pop_back();
 
     // reset current path to the previous value
@@ -715,7 +722,18 @@ void VerifyXML(const std::string& xml_text,
           for(auto child = node->FirstChildElement(); child != nullptr;
               child = child->NextSiblingElement())
           {
-            const std::string child_name = child->Name();
+            std::string child_name = child->Name();
+            // Generic node tags carry their registered name in ID, just as in
+            // the recursive validation below. SubTree keeps its own node type.
+            if(child_name == "Action" || child_name == "Condition" ||
+               child_name == "Control" || child_name == "Decorator")
+            {
+              const char* child_id = child->Attribute("ID");
+              if(child_id != nullptr && child_id[0] != '\0')
+              {
+                child_name = child_id;
+              }
+            }
             const auto child_search = registered_nodes.find(child_name);
             if(child_search == registered_nodes.end())
             {
@@ -904,7 +922,7 @@ TreeNode::Ptr XMLParser::PImpl::createNodeFromXML(const XMLElement* element,
             {
               port_model.converter()(port_value);
             }
-            catch(std::exception& ex)
+            catch(const std::exception&)
             {
               auto msg = StrCat("The port with name \"", port_name, "\" and value \"",
                                 port_value, "\" can not be converted to ",
@@ -1231,7 +1249,7 @@ void BT::XMLParser::PImpl::recursivelyCreateSubtree(
           if(it == subtree_remapping.end() && !do_autoremap)
           {
             // remapping is not explicitly defined in the XML: use the model
-            if(port_info.defaultValueString().empty())
+            if(port_info.defaultValue().empty())
             {
               auto msg = StrCat("In the <TreeNodesModel> the <Subtree ID=\"", subtree_ID,
                                 "\"> is defining a mandatory port called [", port_name,
