@@ -241,7 +241,8 @@ struct XMLParser::PImpl
                                 const std::string& prefix_path, Tree& output_tree,
                                 Blackboard::Ptr blackboard,
                                 const TreeNode::Ptr& root_node,
-                                std::unordered_set<std::string>& ancestors, int depth);
+                                std::unordered_set<std::string>& ancestors,
+                                int initial_depth);
 
   void getPortsRecursively(const XMLElement* element,
                            std::vector<std::string>& output_ports);
@@ -1145,7 +1146,8 @@ TreeNode::Ptr XMLParser::PImpl::createNodeFromXML(const XMLElement* element,
 void BT::XMLParser::PImpl::recursivelyCreateSubtree(
     const std::string& tree_ID, const std::string& tree_path,
     const std::string& prefix_path, Tree& output_tree, Blackboard::Ptr blackboard,
-    const TreeNode::Ptr& root_node, std::unordered_set<std::string>& ancestors, int depth)
+    const TreeNode::Ptr& root_node, std::unordered_set<std::string>& ancestors,
+    int initial_depth)
 {
   if(!ancestors.insert(tree_ID).second)
   {
@@ -1330,7 +1332,7 @@ void BT::XMLParser::PImpl::recursivelyCreateSubtree(
   new_tree->tree_ID = tree_ID;
   output_tree.subtrees.push_back(new_tree);
 
-  recursiveStep(root_node, new_tree, prefix_path, root_element, depth);
+  recursiveStep(root_node, new_tree, prefix_path, root_element, initial_depth);
   ancestors.erase(tree_ID);
 }
 
