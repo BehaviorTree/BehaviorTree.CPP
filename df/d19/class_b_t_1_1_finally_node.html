@@ -145,6 +145,8 @@ Public Member Functions</h2></td></tr>
 <tr class="separator:ab893fd570963f190516ab1dc6af82cd8"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a7d80621c2e3535566cf86f0af67e8bf3"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../df/d19/class_b_t_1_1_finally_node.html#a7d80621c2e3535566cf86f0af67e8bf3">halt</a> () noexcept override</td></tr>
 <tr class="separator:a7d80621c2e3535566cf86f0af67e8bf3"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a8e40fb1cf6378dc6e5a68b149805494c"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../df/d19/class_b_t_1_1_finally_node.html#a8e40fb1cf6378dc6e5a68b149805494c">isHalting</a> () const noexcept</td></tr>
+<tr class="separator:a8e40fb1cf6378dc6e5a68b149805494c"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="inherit_header pub_methods_class_b_t_1_1_control_node"><td colspan="2" onclick="javascript:toggleInherit('pub_methods_class_b_t_1_1_control_node')"><img src="../../closed.png" alt="-"/>&#160;Public Member Functions inherited from <a class="el" href="../../d6/ddb/class_b_t_1_1_control_node.html">BT::ControlNode</a></td></tr>
 <tr class="memitem:a0f396b06b349ec6a138d4915a579eb01 inherit pub_methods_class_b_t_1_1_control_node"><td class="memItemLeft" align="right" valign="top"><a id="a0f396b06b349ec6a138d4915a579eb01" name="a0f396b06b349ec6a138d4915a579eb01"></a>
 &#160;</td><td class="memItemRight" valign="bottom"><b>ControlNode</b> (const std::string &amp;<a class="el" href="../../da/d61/class_b_t_1_1_tree_node.html#ac639db3ba4cca6f420b953f36350923c">name</a>, const <a class="el" href="../../dc/d26/struct_b_t_1_1_node_config.html">NodeConfig</a> &amp;<a class="el" href="../../da/d61/class_b_t_1_1_tree_node.html#a7d17e161369b535793ed9c6cc0a6a0ac">config</a>)</td></tr>
@@ -379,7 +381,7 @@ std::vector&lt; <a class="el" href="../../da/d61/class_b_t_1_1_tree_node.html">T
 <li>The single tick suits synchronous cleanup. An asynchronous cleanup child (e.g. a <a class="el" href="../../d0/d1f/class_b_t_1_1_stateful_action_node.html" title="The StatefulActionNode is the preferred way to implement asynchronous Actions. It is actually easier ...">StatefulActionNode</a>) gets onStart() and then onHalted() right away. Use "halt_timeout_msec" for asynchronous cleanup on halt.</li>
 <li>To let a multi-step cleanup finish, set "halt_timeout_msec" above 10 (the tick period). Then <a class="el" href="../../df/d19/class_b_t_1_1_finally_node.html#a7d80621c2e3535566cf86f0af67e8bf3">halt()</a> ticks cleanup once, and again every 10 ms until it finishes, fails or throws, or the timeout runs out, in which case cleanup is halted unfinished. No tick starts after the timeout, and a tick that blocks is not cut short. With 10 or less, cleanup gets a single tick.</li>
 <li>That loop BLOCKS the halting parent, e.g. a <a class="el" href="../../de/d9f/class_b_t_1_1_reactive_sequence.html" title="The ReactiveSequence is similar to a ParallelNode. All the children are ticked from first to last:">ReactiveSequence</a>, for up to halt_timeout_msec, and nothing else in the tree is ticked meanwhile. An enclosing Timeout that holds its mutex during the child's tick is delayed by up to the same amount, and nested Finally nodes with the option set add up their timeouts. Keep the value short.</li>
-<li>The loop runs only when <a class="el" href="../../df/d19/class_b_t_1_1_finally_node.html#a7d80621c2e3535566cf86f0af67e8bf3">halt()</a> is called from the thread that last ticked this node. A halt from another thread, such as a Timeout decorator's timer or a service callback calling Tree::haltTree(), gives cleanup the single tick and prints a note to stderr. A Finally nested inside that halt also gets a single tick. If <a class="el" href="../../df/d19/class_b_t_1_1_finally_node.html#a7d80621c2e3535566cf86f0af67e8bf3">halt()</a> is called while another <a class="el" href="../../df/d19/class_b_t_1_1_finally_node.html#a7d80621c2e3535566cf86f0af67e8bf3">halt()</a> of this node is still running, it returns at once and leaves the cleanup to the first one. <a class="el" href="../../df/d19/class_b_t_1_1_finally_node.html#a7d80621c2e3535566cf86f0af67e8bf3">halt()</a> is not synchronized with a concurrent tick().</li>
+<li>The loop runs only when <a class="el" href="../../df/d19/class_b_t_1_1_finally_node.html#a7d80621c2e3535566cf86f0af67e8bf3">halt()</a> is called from the thread that last ticked this node. A halt from another thread, such as a Timeout decorator's timer or a service callback calling <a class="el" href="../../d1/d79/class_b_t_1_1_tree.html#af611e15308f6f2312d3019a4d2c9d32d">Tree::haltTree()</a>, gives cleanup the single tick and prints a note to stderr. A Finally nested inside that halt also gets a single tick. If <a class="el" href="../../df/d19/class_b_t_1_1_finally_node.html#a7d80621c2e3535566cf86f0af67e8bf3">halt()</a> is called while another <a class="el" href="../../df/d19/class_b_t_1_1_finally_node.html#a7d80621c2e3535566cf86f0af67e8bf3">halt()</a> of this node is still running, it returns at once and leaves the cleanup to the first one. <a class="el" href="../../df/d19/class_b_t_1_1_finally_node.html#a7d80621c2e3535566cf86f0af67e8bf3">halt()</a> is not synchronized with a concurrent tick().</li>
 <li>An exception thrown by cleanup in tick() halts cleanup, leaves the node IDLE and propagates. It replaces main's status, or main's exception, which is dropped. The next tick starts with main.</li>
 <li><a class="el" href="../../df/d19/class_b_t_1_1_finally_node.html#a7d80621c2e3535566cf86f0af67e8bf3">halt()</a> never throws, because it also runs from ~Tree(). It prints to stderr when cleanup throws, fails or times out, and when halting a child throws. A pending exception from main is printed and dropped by a halt.</li>
 </ul>
@@ -410,6 +412,32 @@ std::vector&lt; <a class="el" href="../../da/d61/class_b_t_1_1_tree_node.html">T
 <p>The method used to interrupt the execution of a RUNNING node. Only Async nodes that may return RUNNING should implement it. </p>
 
 <p>Reimplemented from <a class="el" href="../../d6/ddb/class_b_t_1_1_control_node.html#a99fcae0869f2a0d792af43987c5921f3">BT::ControlNode</a>.</p>
+
+</div>
+</div>
+<a id="a8e40fb1cf6378dc6e5a68b149805494c" name="a8e40fb1cf6378dc6e5a68b149805494c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a8e40fb1cf6378dc6e5a68b149805494c">&#9670;&#160;</a></span>isHalting()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool BT::FinallyNode::isHalting </td>
+          <td>(</td>
+          <td class="paramname"></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">inline</span><span class="mlabel">noexcept</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+<p>True while <a class="el" href="../../df/d19/class_b_t_1_1_finally_node.html#a7d80621c2e3535566cf86f0af67e8bf3">halt()</a> is actively running on this node (used to avoid interrupting or resetting in-flight cleanup from a concurrent/reentrant halt). </p>
 
 </div>
 </div>

@@ -11,5 +11,6 @@ var searchData=
   ['is_5fshared_5fptr_3c_20std_3a_3ashared_5fptr_3c_20u_20_3e_20_3e_8',['is_shared_ptr&lt; std::shared_ptr&lt; U &gt; &gt;',['../df/d93/struct_b_t_1_1is__shared__ptr_3_01std_1_1shared__ptr_3_01_u_01_4_01_4.html',1,'BT']]],
   ['isblackboardpointer_9',['isBlackboardPointer',['../da/d61/class_b_t_1_1_tree_node.html#ab157589bcee1d9f8d6ae9fc6c8a0b41b',1,'BT::TreeNode']]],
   ['isconvertible_10',['isConvertible',['../d1/ddb/class_b_t_1_1_polymorphic_cast_registry.html#a30b5ff862e8cfc0fa5b1679ea77ce988',1,'BT::PolymorphicCastRegistry']]],
-  ['isloaded_11',['isLoaded',['../d2/ddd/class_b_t_1_1_shared_library.html#a79ab0e4030576779db5edea6cf12e763',1,'BT::SharedLibrary']]]
+  ['ishalting_11',['isHalting',['../df/d19/class_b_t_1_1_finally_node.html#a8e40fb1cf6378dc6e5a68b149805494c',1,'BT::FinallyNode']]],
+  ['isloaded_12',['isLoaded',['../d2/ddd/class_b_t_1_1_shared_library.html#a79ab0e4030576779db5edea6cf12e763',1,'BT::SharedLibrary']]]
 ];

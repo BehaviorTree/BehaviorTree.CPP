@@ -148,8 +148,7 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a25fb56f6ed8dfecaaba516151c3ea60f"><td class="memItemLeft" align="right" valign="top"><a id="a25fb56f6ed8dfecaaba516151c3ea60f" name="a25fb56f6ed8dfecaaba516151c3ea60f"></a>
 void&#160;</td><td class="memItemRight" valign="bottom"><b>initialize</b> ()</td></tr>
 <tr class="separator:a25fb56f6ed8dfecaaba516151c3ea60f"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:af611e15308f6f2312d3019a4d2c9d32d"><td class="memItemLeft" align="right" valign="top"><a id="af611e15308f6f2312d3019a4d2c9d32d" name="af611e15308f6f2312d3019a4d2c9d32d"></a>
-void&#160;</td><td class="memItemRight" valign="bottom"><b>haltTree</b> ()</td></tr>
+<tr class="memitem:af611e15308f6f2312d3019a4d2c9d32d"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d1/d79/class_b_t_1_1_tree.html#af611e15308f6f2312d3019a4d2c9d32d">haltTree</a> ()</td></tr>
 <tr class="separator:af611e15308f6f2312d3019a4d2c9d32d"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a8809416969079bd52235beb98ae60a0b"><td class="memItemLeft" align="right" valign="top"><a id="a8809416969079bd52235beb98ae60a0b" name="a8809416969079bd52235beb98ae60a0b"></a>
 <a class="el" href="../../da/d61/class_b_t_1_1_tree_node.html">TreeNode</a> *&#160;</td><td class="memItemRight" valign="bottom"><b>rootNode</b> () const</td></tr>
@@ -234,6 +233,24 @@ template&lt;typename <a class="el" href="../../d2/d8d/namespace_b_t.html#a86a645
 </div><div class="memdoc">
 <p>Get a list of nodes which fullPath() match a wildcard filter and a given path. Example:</p>
 <p>move_nodes = tree.getNodesByPath&lt;MoveBaseNode&gt;("move_*"); </p>
+
+</div>
+</div>
+<a id="af611e15308f6f2312d3019a4d2c9d32d" name="af611e15308f6f2312d3019a4d2c9d32d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af611e15308f6f2312d3019a4d2c9d32d">&#9670;&#160;</a></span>haltTree()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">void BT::Tree::haltTree </td>
+          <td>(</td>
+          <td class="paramname"></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<p>Halt the tree and wake <a class="el" href="../../d1/d79/class_b_t_1_1_tree.html#ab89741eacae45161d75c7d22ded4228b">tickWhileRunning()</a>. Concurrent or reentrant calls return immediately while the first call is still halting the tree. </p>
 
 </div>
 </div>
