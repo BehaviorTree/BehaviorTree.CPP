@@ -1044,3 +1044,44 @@ TEST(BehaviorTreeFactory, TooManyNodesForUID)
   EXPECT_EQ(uids.count(0), 0u);
   EXPECT_THROW((void)tree.getUID(), RuntimeError);
 }
+
+TEST(BehaviorTreeFactory, VerifyXMLReportsLineOfNestedError)
+{
+  // Each tree has one unregistered node, nested a few levels deep on line 6.
+  const char* nested = R"(<root BTCPP_format="4">
+  <BehaviorTree ID="Main">
+    <Sequence>
+      <Decorator ID="Inverter">
+        <Control ID="Fallback">
+          <Action ID="Missing"/>
+        </Control>
+      </Decorator>
+    </Sequence>
+  </BehaviorTree>
+</root>)";
+  const char* reactive = R"(<root BTCPP_format="4">
+  <BehaviorTree ID="Main">
+    <Sequence>
+      <Inverter>
+        <ReactiveSequence>
+          <Missing/>
+        </ReactiveSequence>
+      </Inverter>
+    </Sequence>
+  </BehaviorTree>
+</root>)";
+
+  for(const char* xml : { nested, reactive })
+  {
+    BehaviorTreeFactory factory;
+    try
+    {
+      factory.registerBehaviorTreeFromText(xml);
+      FAIL() << "Expected an unknown node error";
+    }
+    catch(const RuntimeError& e)
+    {
+      EXPECT_NE(std::string(e.what()).find("line 6"), std::string::npos) << e.what();
+    }
+  }
+}
