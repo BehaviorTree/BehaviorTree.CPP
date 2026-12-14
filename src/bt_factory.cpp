@@ -14,6 +14,7 @@
 
 #include "tinyxml2.h"
 
+#include "behaviortree_cpp/controls/finally_node.h"
 #include "behaviortree_cpp/json_export.h"
 #include "behaviortree_cpp/utils/shared_library.h"
 #include "behaviortree_cpp/utils/wildcards.hpp"
@@ -706,11 +707,43 @@ void Tree::haltTree()
   // have been implemented correctly
   root->haltNode();
 
-  //but, just in case.... this should be no-op
-  auto visitor = [](BT::TreeNode* node) { node->haltNode(); };
-  BT::applyRecursiveVisitor(root, visitor);
+  // but, just in case.... this should be no-op.
+  // Skip subtrees of any FinallyNode whose halt() is already active (e.g.
+  // started directly via haltNode() or by a parent), so its cleanup is not
+  // halted while still running.
+  auto haltSubtreeFallback = [](BT::TreeNode* node, auto& self) -> void {
+    if(node == nullptr)
+    {
+      return;
+    }
+    if(auto* finally_node = dynamic_cast<FinallyNode*>(node);
+       finally_node != nullptr && finally_node->isHalting())
+    {
+      return;
+    }
+    node->haltNode();
+    if(auto* control = dynamic_cast<ControlNode*>(node))
+    {
+      for(auto* child : control->children())
+      {
+        self(child, self);
+      }
+    }
+    else if(auto* decorator = dynamic_cast<DecoratorNode*>(node))
+    {
+      if(decorator->child() != nullptr)
+      {
+        self(decorator->child(), self);
+      }
+    }
+  };
+  haltSubtreeFallback(root, haltSubtreeFallback);
 
-  root->resetStatus();
+  if(auto* finally_root = dynamic_cast<FinallyNode*>(root);
+     finally_root == nullptr || !finally_root->isHalting())
+  {
+    root->resetStatus();
+  }
 
   // interrupt the sleep of tickWhileRunning(), if called from another thread
   if(wake_up_)
