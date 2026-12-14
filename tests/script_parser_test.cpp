@@ -858,6 +858,11 @@ TEST(ParserTest, MathFunctions)
   EXPECT_EQ(Eval("clamp(5, 0, 3)"), 3.0);
   EXPECT_EQ(Eval("clamp(-5, 0, 3)"), 0.0);
   EXPECT_EQ(Eval("clamp(d, 0, 3)"), 2.5);
+  EXPECT_TRUE(std::isnan(Eval("clamp(sqrt(-1), 0, 3)")));
+  EXPECT_TRUE(std::isnan(Eval("clamp(5, sqrt(-1), 3)")));
+  EXPECT_TRUE(std::isnan(Eval("clamp(5, 0, sqrt(-1))")));
+  EXPECT_GT(static_cast<int>(BT::Scripting::TokenType::Comma),
+            static_cast<int>(BT::Scripting::TokenType::Error));
 }
 
 TEST(ParserTest, MathFunctionsInExpressions)
@@ -882,6 +887,11 @@ TEST(ParserTest, MathFunctionsInExpressions)
   // A blackboard entry with the name of a function is still a variable
   EXPECT_TRUE(Parse("min := 7"));
   EXPECT_EQ(Parse("min + min(1, 2)").value().cast<double>(), 8.0);
+
+  // Multi-line scripts without semicolons keep '(' on a new line as a new statement
+  EXPECT_TRUE(Parse("a := 3"));
+  EXPECT_EQ(Parse("tmp := a\n(tmp == 3) ? 10 : 20").value().cast<double>(), 10.0);
+  EXPECT_EQ(Parse("tmp := min\n(tmp == 7) ? 1 : 0").value().cast<double>(), 1.0);
 }
 
 TEST(ParserTest, MathFunctionErrors)

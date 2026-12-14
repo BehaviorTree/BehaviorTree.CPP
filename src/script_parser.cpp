@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <string_view>
 
 namespace BT
 {
@@ -26,7 +27,8 @@ namespace Scripting
 class ScriptParser
 {
 public:
-  explicit ScriptParser(std::vector<Token> tokens) : tokens_(std::move(tokens))
+  ScriptParser(std::string_view source, std::vector<Token> tokens)
+    : source_(source), tokens_(std::move(tokens))
   {}
 
   std::vector<Ast::expr_ptr> parseAll()
@@ -45,6 +47,7 @@ public:
   }
 
 private:
+  std::string_view source_;
   std::vector<Token> tokens_;
   size_t current_ = 0;
   int depth_ = 0;
@@ -278,11 +281,11 @@ private:
       advance();
       return std::make_shared<Ast::ExprLiteral>(Any(std::string(tok.text)));
     }
-    // Identifier, or call of a built-in function when followed by '('
+    // Identifier, or call of a built-in function when followed by '(' on the same line
     if(tok.type == TokenType::Identifier)
     {
       advance();
-      if(check(TokenType::LeftParen))
+      if(check(TokenType::LeftParen) && !hasLineBreakBetween(tok, peek()))
       {
         return parseFunctionCall(tok);
       }
@@ -361,6 +364,18 @@ private:
     --depth_;
     height_ = left_height;
     return left;
+  }
+
+  [[nodiscard]] bool hasLineBreakBetween(const Token& first, const Token& second) const
+  {
+    const size_t gap_start = first.pos + first.text.size();
+    if(gap_start >= second.pos || second.pos > source_.size())
+    {
+      return false;
+    }
+    const auto gap = source_.substr(gap_start, second.pos - gap_start);
+    return gap.find('\n') != std::string_view::npos ||
+           gap.find('\r') != std::string_view::npos;
   }
 
   Ast::expr_ptr parseFunctionCall(const Token& name_tok)
@@ -532,7 +547,7 @@ private:
 std::vector<Ast::expr_ptr> parseStatements(const std::string& script)
 {
   auto tokens = tokenize(script);
-  ScriptParser parser(std::move(tokens));
+  ScriptParser parser(script, std::move(tokens));
   return parser.parseAll();
 }
 

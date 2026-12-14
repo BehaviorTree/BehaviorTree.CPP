@@ -16,8 +16,10 @@
 #include "behaviortree_cpp/scripting/script_parser.hpp"
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -539,6 +541,10 @@ struct ExprFunctionCall : ExprBase
       { "max", 2, [](const double* a) { return std::max(a[0], a[1]); } },
       { "clamp", 3,
         [](const double* a) {
+          if(std::isnan(a[0]) || std::isnan(a[1]) || std::isnan(a[2]))
+          {
+            return std::numeric_limits<double>::quiet_NaN();
+          }
           if(a[1] > a[2])
           {
             throw RuntimeError(
@@ -557,17 +563,23 @@ struct ExprFunctionCall : ExprBase
     return nullptr;
   }
 
+  static constexpr size_t kMaxArity = 3;
+
   const Builtin& builtin;
   std::vector<expr_ptr> args;
 
   explicit ExprFunctionCall(const Builtin& builtin, std::vector<expr_ptr> args)
     : builtin(builtin), args(std::move(args))
-  {}
+  {
+    if(this->args.size() > kMaxArity)
+    {
+      throw RuntimeError("Function call exceeds maximum arity");
+    }
+  }
 
   Any evaluate(Environment& env) const override
   {
-    std::vector<double> values;
-    values.reserve(args.size());
+    std::array<double, kMaxArity> values{};
     for(size_t i = 0; i < args.size(); i++)
     {
       auto value = args[i]->evaluate(env);
@@ -585,7 +597,7 @@ struct ExprFunctionCall : ExprBase
         throw RuntimeError(StrCat("Argument ", std::to_string(i + 1), " of ",
                                   builtin.name, "() is not a number"));
       }
-      values.push_back(value.cast<double>());
+      values[i] = value.cast<double>();
     }
     return Any(builtin.function(values.data()));
   }
