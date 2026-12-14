@@ -1,5 +1,8 @@
 #pragma once
 
+#include <algorithm>
+#include <array>
+#include <cstddef>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -45,15 +48,30 @@ public:
 
   void notify(CallableArgs... args)
   {
-    // Copy-construct the snapshot: copy-assigning the vector triggers a
-    // -Wnull-dereference false positive in GCC 15 at -O2 (issue #1288).
-    const auto subscribers = [this] {
+    constexpr std::size_t kInlineCapacity = 16;
+    // Declared outside the lock scope so weak_ptr refcount decrements happen
+    // after mutex_ is released.
+    std::array<std::weak_ptr<Subscription>, kInlineCapacity> inline_snapshot;
+    std::size_t inline_count = 0;
+
+    // Copy-construct the heap fallback via IILE: copy-assigning a vector<weak_ptr>
+    // triggers a -Wnull-dereference false positive in GCC 15 at -O2 (issue #1288).
+    const auto heap_snapshot = [&]() -> std::vector<std::weak_ptr<Subscription>> {
       const std::scoped_lock lock(mutex_);
       removeExpired();
+      if(subscribers_.size() <= kInlineCapacity)
+      {
+        inline_count = subscribers_.size();
+        for(std::size_t idx = 0; idx < inline_count; ++idx)
+        {
+          inline_snapshot[idx] = subscribers_[idx];
+        }
+        return {};
+      }
       return subscribers_;
     }();
-    for(const auto& weak_subscriber : subscribers)
-    {
+
+    const auto invoke = [&](const std::weak_ptr<Subscription>& weak_subscriber) {
       if(auto subscriber = weak_subscriber.lock())
       {
         // Keep the callable alive without keeping its subscription alive.
@@ -62,23 +80,32 @@ public:
         subscriber.reset();
         (*callback)(args...);
       }
+    };
+
+    if(inline_count > 0)
+    {
+      for(std::size_t idx = 0; idx < inline_count; ++idx)
+      {
+        invoke(inline_snapshot[idx]);
+      }
+    }
+    else
+    {
+      for(const auto& weak_subscriber : heap_snapshot)
+      {
+        invoke(weak_subscriber);
+      }
     }
   }
 
 private:
   void removeExpired()
   {
-    for(auto it = subscribers_.begin(); it != subscribers_.end();)
-    {
-      if(it->expired())
-      {
-        it = subscribers_.erase(it);
-      }
-      else
-      {
-        ++it;
-      }
-    }
+    subscribers_.erase(std::remove_if(subscribers_.begin(), subscribers_.end(),
+                                      [](const auto& weak_subscriber) {
+                                        return weak_subscriber.expired();
+                                      }),
+                       subscribers_.end());
   }
 
   std::mutex mutex_;

@@ -33,6 +33,7 @@ set(BT_TESTS
   gtest_preconditions.cpp
   gtest_ports.cpp
   gtest_input_port_callbacks.cpp
+  gtest_thread_safe_signal.cpp
   gtest_port_type_rules.cpp
   gtest_postconditions.cpp
   gtest_match.cpp
