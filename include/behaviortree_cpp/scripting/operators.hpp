@@ -75,22 +75,38 @@ inline void NumericStringToNumber(Any& value)
   }
 }
 
-// Shortest text that reads back as the same double, from a classic-locale
+// Shortest text that reads back as the same floating-point value, from a classic-locale
 // stream: add digits until parseDouble reads the text back unchanged. Used
-// where the library has no std::to_chars for double (e.g. Apple's libc++).
-inline std::string ShortestDoubleTextWithStream(double number)
+// where the library has no std::to_chars for floating-point types (e.g. Apple's libc++).
+template <typename FloatT>
+inline std::string ShortestFloatTextWithStream(FloatT number)
 {
+  if(std::isnan(number))
+  {
+    return "nan";
+  }
+  if(!std::isfinite(number))
+  {
+    return std::signbit(number) ? "-inf" : "inf";
+  }
+  if(number == FloatT{ 0 })
+  {
+    return "0";
+  }
+
+  std::ostringstream stream;
+  stream.imbue(std::locale::classic());
   std::string text;
-  for(int precision = 1; precision <= std::numeric_limits<double>::max_digits10;
+  for(int precision = 1; precision <= std::numeric_limits<FloatT>::max_digits10;
       ++precision)
   {
-    std::ostringstream stream;
-    stream.imbue(std::locale::classic());
+    stream.str("");
+    stream.clear();
     stream << std::setprecision(precision) << number;
     text = stream.str();
     double read_back = 0.0;
     if(parseDouble(text, read_back, /*require_full_consumption=*/true) &&
-       read_back == number)
+       static_cast<FloatT>(read_back) == number)
     {
       break;
     }
@@ -98,20 +114,32 @@ inline std::string ShortestDoubleTextWithStream(double number)
   return text;
 }
 
-// Text of a number for the ".." operator. A whole number has no fraction, so
-// "1 + 1" joins as "2" rather than "2.000000"; any other value gets the
-// shortest text that reads back as the same double. Independent of the locale.
-inline std::string NumberToConcatString(const Any& value)
+inline std::string ShortestDoubleTextWithStream(double number)
 {
-  if(value.type() != typeid(double))
+  return ShortestFloatTextWithStream(number);
+}
+
+template <typename FloatT>
+inline std::string FormatFloatingForConcat(FloatT number)
+{
+  if(std::isnan(number))
   {
-    return value.cast<std::string>();
+    return "nan";
   }
-  const double number = value.cast<double>();
-  // Below 2^53 every whole double is exact, and the cast to int64_t is defined.
-  constexpr double kExactIntegerLimit = 9007199254740992.0;
-  if(std::isfinite(number) && std::trunc(number) == number &&
-     std::abs(number) < kExactIntegerLimit)
+  if(!std::isfinite(number))
+  {
+    return std::signbit(number) ? "-inf" : "inf";
+  }
+  if(number == FloatT{ 0 })
+  {
+    return "0";
+  }
+
+  // Below 2^digits every whole value is exact, and the cast to int64_t is defined.
+  constexpr uint64_t kExactIntegerLimit = uint64_t{ 1 }
+                                          << std::numeric_limits<FloatT>::digits;
+  if(std::trunc(number) == number &&
+     std::abs(static_cast<double>(number)) < static_cast<double>(kExactIntegerLimit))
   {
     return std::to_string(static_cast<int64_t>(number));
   }
@@ -123,7 +151,23 @@ inline std::string NumberToConcatString(const Any& value)
     return std::string(buffer, ptr);
   }
 #endif
-  return ShortestDoubleTextWithStream(number);
+  return ShortestFloatTextWithStream(number);
+}
+
+// Text of a number for the ".." operator. A whole number has no fraction, so
+// "1 + 1" joins as "2" rather than "2.000000"; any other value gets the
+// shortest text that reads back as the same value. Independent of the locale.
+inline std::string NumberToConcatString(const Any& value)
+{
+  if(value.isIntegral())
+  {
+    return value.cast<std::string>();
+  }
+  if(value.isType<float>())
+  {
+    return FormatFloatingForConcat<float>(static_cast<float>(value.cast<double>()));
+  }
+  return FormatFloatingForConcat<double>(value.cast<double>());
 }
 
 struct ExprBase

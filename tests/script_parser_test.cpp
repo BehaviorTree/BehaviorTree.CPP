@@ -3,6 +3,7 @@
 #include "behaviortree_cpp/bt_factory.h"
 #include "behaviortree_cpp/scripting/operators.hpp"
 
+#include <limits>
 #include <tuple>
 
 #include <gtest/gtest.h>
@@ -372,6 +373,22 @@ TEST(ParserTest, ConcatJoinsNumbers)
   EXPECT_EQ(GetResult("'v' .. 1.5").cast<std::string>(), "v1.5");
   EXPECT_EQ(GetResult("'x' .. 0.1").cast<std::string>(), "x0.1");
   EXPECT_EQ(GetResult("'x' .. (1 / 3)").cast<std::string>(), "x0.3333333333333333");
+
+  // float blackboard entries, -0.0, and non-finite doubles
+  auto bb = environment.vars;
+  bb->set<float>("f_whole", 2.0f);
+  bb->set<float>("f_frac", 0.1f);
+  EXPECT_EQ(GetResult("'f=' .. f_whole").cast<std::string>(), "f=2");
+  EXPECT_EQ(GetResult("'f=' .. f_frac").cast<std::string>(), "f=0.1");
+
+  bb->set<double>("neg_zero", -0.0);
+  bb->set<double>("nan_val", std::numeric_limits<double>::quiet_NaN());
+  bb->set<double>("inf_val", std::numeric_limits<double>::infinity());
+  bb->set<double>("ninf_val", -std::numeric_limits<double>::infinity());
+  EXPECT_EQ(GetResult("'z=' .. neg_zero").cast<std::string>(), "z=0");
+  EXPECT_EQ(GetResult("'v=' .. nan_val").cast<std::string>(), "v=nan");
+  EXPECT_EQ(GetResult("'v=' .. inf_val").cast<std::string>(), "v=inf");
+  EXPECT_EQ(GetResult("'v=' .. ninf_val").cast<std::string>(), "v=-inf");
 }
 
 // The text that ".." uses where the library has no std::to_chars for double,
@@ -383,6 +400,16 @@ TEST(ParserTest, ShortestDoubleTextWithStream)
   EXPECT_EQ(BT::Ast::ShortestDoubleTextWithStream(1.0 / 3.0), "0.3333333333333333");
   EXPECT_EQ(BT::Ast::ShortestDoubleTextWithStream(-2.25), "-2.25");
   EXPECT_EQ(BT::Ast::ShortestDoubleTextWithStream(1e-5), "1e-05");
+  EXPECT_EQ(BT::Ast::ShortestDoubleTextWithStream(-0.0), "0");
+  EXPECT_EQ(
+      BT::Ast::ShortestDoubleTextWithStream(std::numeric_limits<double>::quiet_NaN()),
+      "nan");
+  EXPECT_EQ(
+      BT::Ast::ShortestDoubleTextWithStream(std::numeric_limits<double>::infinity()),
+      "inf");
+  EXPECT_EQ(
+      BT::Ast::ShortestDoubleTextWithStream(-std::numeric_limits<double>::infinity()),
+      "-inf");
 }
 
 TEST(ParserTest, NotInitializedComparison)
