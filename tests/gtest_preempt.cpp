@@ -212,7 +212,9 @@ private:
   std::string key_;
 };
 
-static void registerNodes(BehaviorTreeFactory& factory, Tracker& tracker)
+namespace
+{
+void registerNodes(BehaviorTreeFactory& factory, Tracker& tracker)
 {
   factory.registerNodeType<FlagCondition>("BatteryOk", "battery_ok");
   factory.registerBuilder<ForeverAction>(
@@ -230,7 +232,7 @@ static void registerNodes(BehaviorTreeFactory& factory, Tracker& tracker)
 }
 
 template <typename Predicate>
-static bool waitFor(Predicate predicate)
+bool waitFor(Predicate predicate)
 {
   for(int i = 0; i < 200; i++)
   {
@@ -242,6 +244,7 @@ static bool waitFor(Predicate predicate)
   }
   return predicate();
 }
+}  // namespace
 
 TEST(Preempt, plainFallbackStopsTheOldBranchBeforeStartingTheNewOne)
 {
@@ -450,7 +453,9 @@ TEST(Preempt, parallelInsideTheNewBranchKeepsItsChildrenRunning)
 // 1. battery low: charging starts, kitchen is halted;
 // 2. charging completes, battery is OK, so the kitchen runs again;
 // 3. battery low once more: the kitchen must be halted before charging restarts.
-static void runThreePhases(const std::string& fallback_tag)
+namespace
+{
+void runThreePhases(const std::string& fallback_tag)
 {
   const std::string xml_text = R"(
   <root BTCPP_format="4">
@@ -509,6 +514,7 @@ static void runThreePhases(const std::string& fallback_tag)
       << tracker.dump();
   EXPECT_EQ(tracker.max_running.load(), 1) << tracker.dump();
 }
+}  // namespace
 
 TEST(Preempt, preemptsAgainWithReactiveFallback)
 {
@@ -569,6 +575,218 @@ TEST(Preempt, siblingThatCompletedIsStillPreempted)
   EXPECT_LT(tracker.indexOf("GotoKitchen:halted", 1),
             tracker.indexOf("GotoCharging:start", 1))
       << tracker.dump();
+}
+
+TEST(Preempt, enableExceptionIsNotBypassedWhenNothingIsHalted)
+{
+  struct ReactiveExceptionGuard
+  {
+    ReactiveExceptionGuard()
+    {
+      ReactiveSequence::EnableException(true);
+      ReactiveFallback::EnableException(true);
+    }
+    ReactiveExceptionGuard(const ReactiveExceptionGuard&) = delete;
+    ReactiveExceptionGuard& operator=(const ReactiveExceptionGuard&) = delete;
+    ReactiveExceptionGuard(ReactiveExceptionGuard&&) = delete;
+    ReactiveExceptionGuard& operator=(ReactiveExceptionGuard&&) = delete;
+    ~ReactiveExceptionGuard()
+    {
+      ReactiveSequence::EnableException(false);
+      ReactiveFallback::EnableException(false);
+    }
+  } guard;
+
+  static const char* xml_text = R"(
+  <root BTCPP_format="4">
+    <BehaviorTree ID="Main">
+      <ReactiveSequence>
+        <Finishing name="First"/>
+        <Preempt>
+          <Forever name="Second"/>
+        </Preempt>
+      </ReactiveSequence>
+    </BehaviorTree>
+  </root>
+  )";
+
+  Tracker tracker;
+  BehaviorTreeFactory factory;
+  registerNodes(factory, tracker);
+
+  auto tree = factory.createTreeFromText(xml_text);
+
+  EXPECT_EQ(tree.tickOnce(), NodeStatus::RUNNING);
+  EXPECT_THROW(tree.tickOnce(), NodeExecutionError);
+}
+
+TEST(Preempt, parallelAbovePreemptStopsTheWalk)
+{
+  {
+    static const char* xml_text = R"(
+    <root BTCPP_format="4">
+      <BehaviorTree ID="Main">
+        <ReactiveSequence>
+          <Fallback>
+            <BatteryOk/>
+            <Parallel success_count="2" failure_count="1">
+              <Preempt>
+                <Forever name="InParallel"/>
+              </Preempt>
+              <Forever name="ParallelPeer"/>
+            </Parallel>
+          </Fallback>
+          <Forever name="OuterSibling"/>
+        </ReactiveSequence>
+      </BehaviorTree>
+    </root>
+    )";
+
+    Tracker tracker;
+    BehaviorTreeFactory factory;
+    registerNodes(factory, tracker);
+
+    auto tree = factory.createTreeFromText(xml_text);
+    tree.rootBlackboard()->set("battery_ok", true);
+
+    EXPECT_EQ(tree.tickOnce(), NodeStatus::RUNNING);
+    EXPECT_TRUE(tracker.hasEvent("OuterSibling:start")) << tracker.dump();
+
+    tree.rootBlackboard()->set("battery_ok", false);
+    EXPECT_EQ(tree.tickOnce(), NodeStatus::RUNNING);
+
+    EXPECT_LT(tracker.indexOf("InParallel:start"), tracker.indexOf("OuterSibling:halted"))
+        << tracker.dump();
+  }
+
+  {
+    static const char* xml_text = R"(
+    <root BTCPP_format="4">
+      <BehaviorTree ID="Main">
+        <ReactiveSequence>
+          <Fallback>
+            <BatteryOk/>
+            <ParallelAll max_failures="1">
+              <Preempt>
+                <Forever name="InParallelAll"/>
+              </Preempt>
+              <Forever name="ParallelPeer"/>
+            </ParallelAll>
+          </Fallback>
+          <Forever name="OuterSibling"/>
+        </ReactiveSequence>
+      </BehaviorTree>
+    </root>
+    )";
+
+    Tracker tracker;
+    BehaviorTreeFactory factory;
+    registerNodes(factory, tracker);
+
+    auto tree = factory.createTreeFromText(xml_text);
+    tree.rootBlackboard()->set("battery_ok", true);
+
+    EXPECT_EQ(tree.tickOnce(), NodeStatus::RUNNING);
+    EXPECT_TRUE(tracker.hasEvent("OuterSibling:start")) << tracker.dump();
+
+    tree.rootBlackboard()->set("battery_ok", false);
+    EXPECT_EQ(tree.tickOnce(), NodeStatus::RUNNING);
+
+    EXPECT_LT(tracker.indexOf("InParallelAll:start"),
+              tracker.indexOf("OuterSibling:halted"))
+        << tracker.dump();
+  }
+}
+
+TEST(Preempt, skipIfOnPreemptDoesNotHaltRunningSibling)
+{
+  static const char* xml_text = R"(
+  <root BTCPP_format="4">
+    <BehaviorTree ID="Main">
+      <ReactiveSequence>
+        <Preempt _skipIf="skip_preempt">
+          <Forever name="GuardedBranch"/>
+        </Preempt>
+        <Forever name="NormalBranch"/>
+      </ReactiveSequence>
+    </BehaviorTree>
+  </root>
+  )";
+
+  Tracker tracker;
+  BehaviorTreeFactory factory;
+  registerNodes(factory, tracker);
+
+  auto tree = factory.createTreeFromText(xml_text);
+  tree.rootBlackboard()->set("skip_preempt", true);
+
+  EXPECT_EQ(tree.tickOnce(), NodeStatus::RUNNING);
+  EXPECT_EQ(tree.tickOnce(), NodeStatus::RUNNING);
+  EXPECT_EQ(tracker.count("NormalBranch:start"), 1u) << tracker.dump();
+  EXPECT_EQ(tracker.count("NormalBranch:halted"), 0u) << tracker.dump();
+
+  tree.rootBlackboard()->set("skip_preempt", false);
+  EXPECT_EQ(tree.tickOnce(), NodeStatus::RUNNING);
+
+  EXPECT_EQ(tracker.started_while_running.load(), 0) << tracker.dump();
+  EXPECT_LT(tracker.indexOf("NormalBranch:halted"), tracker.indexOf("GuardedBranch:start"))
+      << tracker.dump();
+}
+
+TEST(Preempt, finallyInPreemptedBranchFinishesCleanupBeforeNewActionStarts)
+{
+  static const char* xml_text = R"(
+  <root BTCPP_format="4">
+    <BehaviorTree ID="Main">
+      <ReactiveSequence>
+        <Fallback>
+          <BatteryOk/>
+          <Preempt>
+            <Forever name="GotoCharging"/>
+          </Preempt>
+        </Fallback>
+        <Finally>
+          <Forever name="Work"/>
+          <CleanupAction/>
+        </Finally>
+      </ReactiveSequence>
+    </BehaviorTree>
+  </root>
+  )";
+
+  Tracker tracker;
+  BehaviorTreeFactory factory;
+  registerNodes(factory, tracker);
+  factory.registerSimpleAction("CleanupAction", [&tracker](TreeNode&) {
+    tracker.onStart("Cleanup");
+    tracker.onCompleted();
+    return NodeStatus::SUCCESS;
+  });
+
+  auto tree = factory.createTreeFromText(xml_text);
+  tree.rootBlackboard()->set("battery_ok", true);
+
+  EXPECT_EQ(tree.tickOnce(), NodeStatus::RUNNING);
+  EXPECT_TRUE(tracker.hasEvent("Work:start")) << tracker.dump();
+
+  tree.rootBlackboard()->set("battery_ok", false);
+  EXPECT_EQ(tree.tickOnce(), NodeStatus::RUNNING);
+
+  EXPECT_EQ(tracker.started_while_running.load(), 0) << tracker.dump();
+  EXPECT_LT(tracker.indexOf("Work:halted"), tracker.indexOf("Cleanup:start"))
+      << tracker.dump();
+  EXPECT_LT(tracker.indexOf("Cleanup:start"), tracker.indexOf("GotoCharging:start"))
+      << tracker.dump();
+}
+
+TEST(Preempt, nullChildInAddChildAndSetChildDoesNotCrash)
+{
+  SequenceNode seq("seq");
+  seq.addChild(nullptr);
+
+  InverterNode inv("inv");
+  inv.setChild(nullptr);
+  EXPECT_EQ(inv.child(), nullptr);
 }
 
 }  // namespace BT::test

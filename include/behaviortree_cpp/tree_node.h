@@ -206,9 +206,6 @@ public:
 
   virtual NodeType type() const = 0;
 
-  /// Parent of this node in the tree, or nullptr for the root of a subtree.
-  [[nodiscard]] TreeNode* parent() const;
-
   using StatusChangeSignal = Signal<TimePoint, const TreeNode&, NodeStatus, NodeStatus>;
   using StatusChangeSubscriber = StatusChangeSignal::Subscriber;
   using StatusChangeCallback = StatusChangeSignal::CallableFunction;
@@ -470,9 +467,13 @@ protected:
 private:
   friend class ControlNode;
   friend class DecoratorNode;
+  friend class Preempt;
 
   struct PImpl;
   std::unique_ptr<PImpl> _p;
+
+  /// Parent of this node in the tree, or nullptr for the root of the main tree.
+  [[nodiscard]] TreeNode* parent() const;
 
   /// Set by ControlNode and DecoratorNode when the node is added to the tree.
   void setParent(TreeNode* parent);

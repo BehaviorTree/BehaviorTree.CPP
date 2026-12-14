@@ -20,6 +20,8 @@
 
 #include "behaviortree_cpp/decorators/preempt.h"
 
+#include "behaviortree_cpp/controls/parallel_all_node.h"
+#include "behaviortree_cpp/controls/parallel_node.h"
 #include "behaviortree_cpp/controls/reactive_control_node.h"
 
 namespace BT
@@ -42,10 +44,17 @@ void Preempt::haltPreviousBranch()
   // Walk up the tree keeping track of the child we came from: a reactive
   // ancestor is only asked to let go of the children that are not on our path,
   // so it never halts the branch we are about to start.
+  // Stop at Parallel / ParallelAll boundaries so preemption remains scoped to
+  // the parallel branch.
   TreeNode* child_on_path = this;
 
   for(TreeNode* ancestor = parent(); ancestor != nullptr; ancestor = ancestor->parent())
   {
+    if(dynamic_cast<const ParallelNode*>(ancestor) != nullptr ||
+       dynamic_cast<const ParallelAllNode*>(ancestor) != nullptr)
+    {
+      break;
+    }
     if(auto* reactive = dynamic_cast<ReactiveControlNode*>(ancestor))
     {
       reactive->haltRunningChild(child_on_path);

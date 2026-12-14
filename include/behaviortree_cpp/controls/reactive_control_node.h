@@ -41,6 +41,12 @@ public:
     : ControlNode(name, config)
   {}
 
+protected:
+  int running_child_ = -1;
+
+private:
+  friend class Preempt;
+
   /** Halt every child that is RUNNING, except the one the caller is inside.
    *
    * Used by Preempt: the ancestor cannot tell by index which branch has to go,
@@ -49,18 +55,22 @@ public:
    */
   void haltRunningChild(const TreeNode* excluded)
   {
-    running_child_ = -1;
+    bool halted_any = false;
     for(size_t i = 0; i < childrenCount(); i++)
     {
       if(children()[i] != excluded && children()[i]->status() == NodeStatus::RUNNING)
       {
+        if(!halted_any)
+        {
+          // Clear running_child_ only when a running sibling is actually halted,
+          // so EnableException(true) is not bypassed when another child completed.
+          running_child_ = -1;
+          halted_any = true;
+        }
         haltChild(i);
       }
     }
   }
-
-protected:
-  int running_child_ = -1;
 };
 
 }  // namespace BT
