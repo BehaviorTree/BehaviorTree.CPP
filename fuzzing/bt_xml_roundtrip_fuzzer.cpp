@@ -83,7 +83,7 @@ std::string genLeaf(FuzzedDataProvider& fdp)
     case 6:
       return "<UnsetBlackboard key=\"var2\"/>";
     case 7:
-      return "<Script code=\"{txt}\"/>";
+      return "<Script code=\"flag := !flag\"/>";
     default:
       return "<AlwaysSuccess name=\"task_a\"/>";
   }
@@ -179,7 +179,7 @@ std::string genControl(FuzzedDataProvider& fdp, int depth)
              genChildrenBody(fdp, depth, children) + "</Parallel>";
     }
     case 7:
-      return "<ParallelAll failure_count=\"1\">" + genChildrenBody(fdp, depth, n) +
+      return "<ParallelAll max_failures=\"1\">" + genChildrenBody(fdp, depth, n) +
              "</ParallelAll>";
     case 8:
       return "<IfThenElse>" + genConditionLeaf(fdp) + genNode(fdp, depth + 1) +
@@ -231,7 +231,14 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
         // raw fuzz bytes into the parser: error and recovery paths
         const std::string raw = fdp.ConsumeRandomLengthString(size);
         const std::unordered_map<std::string, BT::NodeType> no_nodes;
-        BT::VerifyXML(raw, no_nodes);
+        try
+        {
+          BT::VerifyXML(raw, no_nodes);
+        }
+        catch(const std::exception&)
+        {
+          // invalid XML is expected from raw fuzz bytes
+        }
         factory.registerBehaviorTreeFromText(raw);
         return 0;
       }
@@ -265,6 +272,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
         auto tree = factory.createTree("MainTree", blackboard);
         const std::string exported = BT::WriteTreeToXML(tree, true, true);
         BT::BehaviorTreeFactory factory2;
+        factory2.registerScriptingEnum("MODE_A", 1);
         factory2.registerBehaviorTreeFromText(exported);
         const std::string model = BT::writeTreeNodesModelXML(factory, true);
         BT::VerifyXML(model, {});
