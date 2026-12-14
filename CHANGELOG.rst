@@ -2,8 +2,8 @@
 Changelog for package behaviortree_cpp
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+4.11.2 (2026-12-14)
+-------------------
 * OSS-Fuzz: Create new fuzzer/corpus/dict targets xml processing (`#1279 <https://github.com/BehaviorTree/BehaviorTree.CPP/issues/1279>`_)
   * OSS-Fuzz: Create new fuzzer/corpus/dict targets xml processing
   * Fix ParallelAll port, Script leaf, MODE_A enum, and raw parse path in xml roundtrip fuzzer
