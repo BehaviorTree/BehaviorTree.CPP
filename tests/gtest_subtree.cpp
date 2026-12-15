@@ -1526,3 +1526,41 @@ TEST(SubTree, WriteTreeToXML_NoNameAttributeIsNotAdded)
   EXPECT_NE(subtrees[0]->fullPath(), subtrees[1]->fullPath());
   EXPECT_EQ(reloaded.tickWhileRunning(), NodeStatus::SUCCESS);
 }
+
+// WriteTreeToXML dropped [_autoremap] of SubTree nodes: once reloaded, the
+// SubTree could not read or write the keys of its parent anymore.
+TEST(SubTree, WriteTreeToXML_KeepsAutoremap)
+{
+  static const char* xml_text = R"(
+<root BTCPP_format="4" main_tree_to_execute="MainTree">
+  <BehaviorTree ID="MainTree">
+    <Sequence>
+      <Script code="speed := 2"/>
+      <SubTree ID="Move" _autoremap="true"/>
+      <SubTree ID="Stop" name="stop"/>
+    </Sequence>
+  </BehaviorTree>
+  <BehaviorTree ID="Move">
+    <Script code="distance := speed * 10"/>
+  </BehaviorTree>
+  <BehaviorTree ID="Stop">
+    <Script code="speed := 0"/>
+  </BehaviorTree>
+</root>)";
+
+  BehaviorTreeFactory factory;
+  auto tree = factory.createTreeFromText(xml_text);
+
+  const auto xml = WriteTreeToXML(tree, false, false);
+  EXPECT_NE(xml.find(R"(<SubTree ID="Move" _autoremap="true"/>)"), std::string::npos)
+      << xml;
+  EXPECT_NE(xml.find(R"(<SubTree ID="Stop" name="stop"/>)"), std::string::npos) << xml;
+
+  BehaviorTreeFactory factory2;
+  factory2.registerBehaviorTreeFromText(xml);
+  auto reloaded = factory2.createTree("MainTree");
+  ASSERT_EQ(reloaded.tickWhileRunning(), NodeStatus::SUCCESS);
+  EXPECT_EQ(reloaded.rootBlackboard()->get<int>("distance"), 20);
+  // without autoremap, [speed] of the "Stop" SubTree stays local
+  EXPECT_EQ(reloaded.rootBlackboard()->get<int>("speed"), 2);
+}
