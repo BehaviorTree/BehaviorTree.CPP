@@ -16,6 +16,7 @@ option(BTCPP_SQLITE_LOGGING "Add SQLite logging." ON)
 option(BTCPP_ENABLE_ASAN "Enable Address Sanitizer" OFF)
 option(BTCPP_ENABLE_UBSAN "Enable Undefined Behavior Sanitizer" OFF)
 option(BTCPP_ENABLE_TSAN "Enable Thread Sanitizer" OFF)
+option(BTCPP_GENERATE_CLANGD "Generate a source-tree .clangd for standalone header checking" OFF)
 
 option(USE_V3_COMPATIBLE_NAMES  "Use some alias to compile more easily old 3.x code" OFF)
 option(ENABLE_FUZZING "Enable fuzzing builds" OFF)
@@ -351,7 +352,8 @@ endif()
 
 ######################################################
 # Generate .clangd configuration file for standalone header checking
-file(WRITE ${PROJECT_SOURCE_DIR}/.clangd
+if(BTCPP_GENERATE_CLANGD)
+    file(WRITE "${PROJECT_SOURCE_DIR}/.clangd"
 "CompileFlags:
   Add:
     - -xc++
@@ -362,6 +364,7 @@ file(WRITE ${PROJECT_SOURCE_DIR}/.clangd
     - -I${PROJECT_SOURCE_DIR}/3rdparty/tinyxml2
     - -I${PROJECT_SOURCE_DIR}/3rdparty/minicoro
 ")
+endif()
 
 ######################################################
 # INSTALL
