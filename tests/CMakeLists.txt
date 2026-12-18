@@ -121,6 +121,14 @@ add_test(
         "-DBTCPP_EXPECTED_VERSION=${PROJECT_VERSION}"
 )
 
+add_test(
+    NAME cmake_clangd_generation_default
+    COMMAND ${CMAKE_COMMAND}
+        -S ${CMAKE_CURRENT_SOURCE_DIR}/cmake/clangd_generation
+        -B ${CMAKE_CURRENT_BINARY_DIR}/cmake/clangd_generation
+        "-DBTCPP_SOURCE_DIR=${PROJECT_SOURCE_DIR}"
+)
+
 target_include_directories(behaviortree_cpp_test PRIVATE include)
 target_link_libraries(behaviortree_cpp_test ${BTCPP_LIBRARY} bt_sample_nodes)
 if(MSVC)
