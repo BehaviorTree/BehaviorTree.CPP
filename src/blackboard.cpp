@@ -398,6 +398,11 @@ void Blackboard::cloneInto(Blackboard& dst) const
       auto new_entry = MakeEntry(task.src->info);
       new_entry->value = task.src->value;
       new_entry->string_converter = task.src->string_converter;
+      if(!new_entry->value.empty())
+      {
+        new_entry->sequence_id++;
+        new_entry->stamp = std::chrono::steady_clock::now().time_since_epoch();
+      }
       new_entries.emplace_back(task.key, std::move(new_entry));
     }
   }
