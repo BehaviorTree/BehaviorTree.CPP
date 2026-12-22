@@ -40,6 +40,7 @@ set(BT_TESTS
   gtest_name_validation.cpp
   gtest_json.cpp
   gtest_loggers.cpp
+  gtest_groot2_protocol.cpp
   gtest_loop.cpp
   gtest_reactive.cpp
   gtest_reactive_backchaining.cpp
