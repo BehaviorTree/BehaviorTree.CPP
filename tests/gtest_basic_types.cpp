@@ -10,6 +10,8 @@
 *   WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 */
 
+#include "test_helper.hpp"
+
 #include "behaviortree_cpp/basic_types.h"
 #include "behaviortree_cpp/behavior_tree.h"
 #include "behaviortree_cpp/bt_factory.h"
@@ -453,6 +455,33 @@ TEST(BasicTypes, PortInfo_DefaultValue)
   auto port = InputPort<int>("port_with_default", 42, "has default");
   // defaultValue() returns Any, check it's not empty
   ASSERT_FALSE(port.second.defaultValue().empty());
+}
+
+TEST(BasicTypes, ToStr_FloatingPointRoundTrip)
+{
+  for(const double value : { 0.0, 0.5, -2.0, 1e-7, 1.0 / 3.0, 1e15, -1e300 })
+  {
+    EXPECT_EQ(convertFromString<double>(toStr(value)), value) << toStr(value);
+  }
+  for(const float value : { 0.5f, 1e-7f, 1.0f / 3.0f, 3.4e38f })
+  {
+    EXPECT_EQ(convertFromString<float>(toStr(value)), value) << toStr(value);
+  }
+  EXPECT_EQ(toStr(1e-7), "1e-07");
+  EXPECT_EQ(toStr(0.1), "0.1");
+  EXPECT_EQ(toStr(0.1f), "0.1");
+  EXPECT_EQ(toStr(3.0), "3");
+}
+
+TEST(BasicTypes, ToStr_FloatingPointIgnoresLocale)
+{
+  const ScopedCommaDecimalLocale comma_locale;
+  if(!comma_locale.active())
+  {
+    GTEST_SKIP() << "no locale with ',' as decimal separator on this machine";
+  }
+  EXPECT_EQ(toStr(0.5), "0.5");
+  EXPECT_EQ(toStr(0.5f), "0.5");
 }
 
 // ============ TreeNodeManifest tests ============

@@ -452,6 +452,45 @@ TEST(PortTest, DefaultInputPoint2D)
   std::cout << writeTreeNodesModelXML(factory) << std::endl;
 }
 
+class NodeWithDefaultTolerance : public SyncActionNode
+{
+public:
+  NodeWithDefaultTolerance(const std::string& name, const NodeConfig& config)
+    : SyncActionNode(name, config)
+  {}
+
+  NodeStatus tick() override
+  {
+    const bool same = getInput<double>("tolerance").value() == 1e-7 &&
+                      getInput<double>("ratio").value() == 1.0 / 3.0 &&
+                      getInput<float>("step").value() == 1e-7f;
+    return same ? NodeStatus::SUCCESS : NodeStatus::FAILURE;
+  }
+
+  static PortsList providedPorts()
+  {
+    return { InputPort<double>("tolerance", 1e-7, "small default"),
+             InputPort<double>("ratio", 1.0 / 3.0, "default with many digits"),
+             InputPort<float>("step", 1e-7f, "small float default") };
+  }
+};
+
+// The default value reaches getInput() as text, which must not lose digits
+TEST(PortTest, DefaultFloatingPointKeepsPrecision)
+{
+  std::string xml_txt = R"(
+    <root BTCPP_format="4" >
+      <BehaviorTree>
+        <NodeWithDefaultTolerance/>
+      </BehaviorTree>
+    </root>)";
+
+  BehaviorTreeFactory factory;
+  factory.registerNodeType<NodeWithDefaultTolerance>("NodeWithDefaultTolerance");
+  auto tree = factory.createTreeFromText(xml_txt);
+  ASSERT_EQ(tree.tickOnce(), NodeStatus::SUCCESS);
+}
+
 class NodeWithDefaultStrings : public SyncActionNode
 {
 public:
