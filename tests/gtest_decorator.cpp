@@ -679,6 +679,88 @@ TEST(Decorator, TimeoutRestartedIgnoresStaleTimerHandler)
   }
 }
 
+// Regression test: when the child returned SKIPPED, the Timeout kept its old timer.
+// A Parallel ticks a skipped child again without halting it first, so once the child
+// was executed, that timer had already expired (no timeout at all) or was the one of a
+// previous run.
+TEST(Decorator, TimeoutRestartsAfterChildIsSkipped)
+{
+  BT::BehaviorTreeFactory factory;
+
+  const std::string xml_text = R"(
+    <root BTCPP_format="4">
+       <BehaviorTree ID="MainTree">
+          <Parallel success_count="2" failure_count="1">
+            <Sleep msec="60000"/>
+            <Timeout msec="{msec}">
+              <Sleep msec="60000" _while="enabled"/>
+            </Timeout>
+          </Parallel>
+       </BehaviorTree>
+    </root>)";
+
+  auto tree = factory.createTreeFromText(xml_text);
+  auto blackboard = tree.rootBlackboard();
+
+  // the limit is reached only if the timeout never expires
+  auto tick_until_done = [&tree]() {
+    const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    auto status = tree.tickOnce();
+    while(status == NodeStatus::RUNNING && std::chrono::steady_clock::now() < limit)
+    {
+      std::this_thread::sleep_for(milliseconds(1));
+      status = tree.tickOnce();
+    }
+    return status;
+  };
+
+  // skipped before it starts, for longer than the timeout
+  blackboard->set("msec", 20u);
+  blackboard->set("enabled", false);
+  ASSERT_EQ(tree.tickOnce(), NodeStatus::RUNNING);
+  std::this_thread::sleep_for(milliseconds(60));
+  blackboard->set("enabled", true);
+  EXPECT_EQ(tick_until_done(), NodeStatus::FAILURE);
+  tree.haltTree();
+
+  // skipped after it was RUNNING, with a timeout that is still far from expiring
+  blackboard->set("msec", 60000u);
+  ASSERT_EQ(tree.tickOnce(), NodeStatus::RUNNING);
+  blackboard->set("enabled", false);
+  ASSERT_EQ(tree.tickOnce(), NodeStatus::RUNNING);
+  blackboard->set("msec", 20u);
+  blackboard->set("enabled", true);
+  EXPECT_EQ(tick_until_done(), NodeStatus::FAILURE);
+}
+
+// Regression test: a Sequence that skipped all its children returns SKIPPED but its
+// status() is still RUNNING, so the timer that was left pending made the Timeout fail,
+// even if nothing was ever executed.
+TEST(Decorator, TimeoutDoesNotFailIfChildIsSkipped)
+{
+  BT::BehaviorTreeFactory factory;
+
+  const std::string xml_text = R"(
+    <root BTCPP_format="4">
+       <BehaviorTree ID="MainTree">
+          <Parallel success_count="2" failure_count="1">
+            <Sleep msec="60000"/>
+            <Timeout msec="20">
+              <Sequence>
+                <AlwaysSuccess _skipIf="true"/>
+              </Sequence>
+            </Timeout>
+          </Parallel>
+       </BehaviorTree>
+    </root>)";
+
+  auto tree = factory.createTreeFromText(xml_text);
+
+  ASSERT_EQ(tree.tickOnce(), NodeStatus::RUNNING);
+  std::this_thread::sleep_for(milliseconds(60));
+  ASSERT_EQ(tree.tickOnce(), NodeStatus::RUNNING);
+}
+
 // Test KeepRunningUntilFailure decorator
 TEST(Decorator, KeepRunningUntilFailure)
 {
