@@ -490,6 +490,41 @@ TEST_F(LoggerTest, SqliteLogger_NoAppendMode)
   ASSERT_TRUE(std::filesystem::exists(filepath));
 }
 
+TEST_F(LoggerTest, SqliteLogger_SavesQueuedTransitionsOnDestruction)
+{
+  auto tree = createSimpleTree();
+  const std::string filepath = test_dir + "/queued.db3";
+
+  int transitions = 0;
+  {
+    SqliteLogger logger(tree, filepath);
+    logger.setAdditionalCallback(
+        [&](Duration, const TreeNode&, NodeStatus, NodeStatus) -> std::string {
+          transitions++;
+          return {};
+        });
+    // Make each write slow, to be sure that the queue is not empty at the end.
+    logger.execSqlStatement(
+        "CREATE TEMP TRIGGER Slow AFTER INSERT ON Transitions BEGIN "
+        "SELECT (WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL "
+        "SELECT x+1 FROM c WHERE x < 200000) SELECT COUNT(*) FROM c); "
+        "END;");
+    tree.tickWhileRunning();
+    // now the writer thread is busy with these transitions...
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    // ... and these ones remain in the queue
+    tree.tickWhileRunning();
+  }
+  ASSERT_GT(transitions, 0);
+
+  // The CHECK constraint makes the INSERT throw if the number is different.
+  SqliteLogger logger(tree, filepath, true);
+  logger.execSqlStatement("CREATE TEMP TABLE Expected (n INTEGER CHECK (n = " +
+                          std::to_string(transitions) + "));");
+  EXPECT_NO_THROW(logger.execSqlStatement("INSERT INTO Expected "
+                                          "SELECT COUNT(*) FROM Transitions;"));
+}
+
 TEST_F(LoggerTest, SqliteLogger_ExtraCallback)
 {
   auto tree = createSimpleTree();

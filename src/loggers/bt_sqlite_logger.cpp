@@ -146,7 +146,11 @@ SqliteLogger::~SqliteLogger()
 
   try
   {
-    loop_ = false;
+    {
+      // hold the mutex, or the writer might miss the notification
+      const std::scoped_lock lk(queue_mutex_);
+      loop_ = false;
+    }
     queue_cv_.notify_one();
     writer_thread_.join();
     flush();
@@ -227,13 +231,18 @@ void SqliteLogger::writerLoop()
   }
   queue_cv_.notify_one();
 
-  while(loop_)
+  while(true)
   {
     transitions.clear();
     {
       std::unique_lock lk(queue_mutex_);
       queue_cv_.wait(lk, [this]() { return !transitions_queue_.empty() || !loop_; });
       std::swap(transitions, transitions_queue_);
+    }
+    // An empty queue means that loop_ is false: everything has been saved.
+    if(transitions.empty())
+    {
+      return;
     }
 
     while(!transitions.empty())
