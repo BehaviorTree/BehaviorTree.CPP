@@ -46,11 +46,12 @@ sqlite3_stmt* prepareStatement(sqlite3* db, const std::string& sql)
 void execStatement(sqlite3_stmt* stmt)
 {
   const int rc = sqlite3_step(stmt);
+  // finalize before throwing, or the statement is leaked
+  sqlite3_finalize(stmt);
   if(rc != SQLITE_DONE && rc != SQLITE_ROW)
   {
-    throw RuntimeError(std::string("Failed to execute statement: ") + std::to_string(rc));
+    throw RuntimeError(std::string("Failed to execute statement: ") + sqlite3_errstr(rc));
   }
-  sqlite3_finalize(stmt);
 }
 
 }  // namespace
@@ -145,7 +146,11 @@ SqliteLogger::~SqliteLogger()
 
   try
   {
-    loop_ = false;
+    {
+      // hold the mutex, or the writer might miss the notification
+      const std::scoped_lock lk(queue_mutex_);
+      loop_ = false;
+    }
     queue_cv_.notify_one();
     writer_thread_.join();
     flush();
@@ -217,6 +222,7 @@ void SqliteLogger::execSqlStatement(std::string statement)
 void SqliteLogger::writerLoop()
 {
   std::deque<Transition> transitions;
+  bool error_reported = false;
 
   // Signal readiness while holding the lock (establishes happens-before with constructor)
   {
@@ -225,7 +231,7 @@ void SqliteLogger::writerLoop()
   }
   queue_cv_.notify_one();
 
-  while(loop_)
+  while(true)
   {
     transitions.clear();
     {
@@ -233,21 +239,39 @@ void SqliteLogger::writerLoop()
       queue_cv_.wait(lk, [this]() { return !transitions_queue_.empty() || !loop_; });
       std::swap(transitions, transitions_queue_);
     }
+    // An empty queue means that loop_ is false: everything has been saved.
+    if(transitions.empty())
+    {
+      return;
+    }
 
     while(!transitions.empty())
     {
       auto const trans = transitions.front();
       transitions.pop_front();
 
-      sqlite3_stmt* stmt = prepareStatement(db_, "INSERT INTO Transitions VALUES (?, ?, "
-                                                 "?, ?, ?, ?)");
-      sqlite3_bind_int64(stmt, 1, trans.timestamp);
-      sqlite3_bind_int(stmt, 2, session_id_);
-      sqlite3_bind_int(stmt, 3, trans.node_uid);
-      sqlite3_bind_int64(stmt, 4, trans.duration);
-      sqlite3_bind_int(stmt, 5, static_cast<int>(trans.status));
-      sqlite3_bind_text(stmt, 6, trans.extra_data.c_str(), -1, SQLITE_TRANSIENT);
-      execStatement(stmt);
+      // An exception that leaves this thread would terminate the process.
+      try
+      {
+        sqlite3_stmt* stmt = prepareStatement(db_, "INSERT INTO Transitions VALUES (?, "
+                                                   "?, ?, ?, ?, ?)");
+        sqlite3_bind_int64(stmt, 1, trans.timestamp);
+        sqlite3_bind_int(stmt, 2, session_id_);
+        sqlite3_bind_int(stmt, 3, trans.node_uid);
+        sqlite3_bind_int64(stmt, 4, trans.duration);
+        sqlite3_bind_int(stmt, 5, static_cast<int>(trans.status));
+        sqlite3_bind_text(stmt, 6, trans.extra_data.c_str(), -1, SQLITE_TRANSIENT);
+        execStatement(stmt);
+      }
+      catch(const std::exception& ex)
+      {
+        if(!error_reported)
+        {
+          std::cerr << "SqliteLogger: transition not saved: " << ex.what()
+                    << ". Further errors will not be reported" << std::endl;
+          error_reported = true;
+        }
+      }
     }
   }
 }

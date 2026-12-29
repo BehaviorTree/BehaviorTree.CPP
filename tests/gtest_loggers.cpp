@@ -18,6 +18,7 @@
 #include "behaviortree_cpp/loggers/bt_sqlite_logger.h"
 
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -38,8 +39,13 @@ protected:
 
   void SetUp() override
   {
-    // Create a temporary directory for test files
-    test_dir = std::filesystem::temp_directory_path().string() + "/bt_logger_test";
+    // Create a temporary directory for test files. The name must be unique,
+    // because ctest can run the tests in parallel.
+    const auto* test = testing::UnitTest::GetInstance()->current_test_info();
+    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    test_dir = (std::filesystem::temp_directory_path() /
+                (std::string("bt_logger_") + test->name() + "_" + std::to_string(stamp)))
+                   .string();
     std::filesystem::create_directories(test_dir);
   }
 
@@ -455,6 +461,20 @@ TEST_F(LoggerTest, SqliteLogger_AppendMode)
   ASSERT_GT(size_after_second, size_after_first);
 }
 
+TEST_F(LoggerTest, SqliteLogger_WriteErrorDoesNotTerminate)
+{
+  auto tree = createSimpleTree();
+  const std::string filepath = test_dir + "/write_error.db3";
+
+  SqliteLogger logger(tree, filepath);
+  // every write done by the thread of the logger will fail
+  logger.execSqlStatement("DROP TABLE Transitions;");
+  EXPECT_EQ(tree.tickWhileRunning(), NodeStatus::SUCCESS);
+  // give the writer thread the time to process the queue
+  std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  EXPECT_EQ(tree.tickWhileRunning(), NodeStatus::SUCCESS);
+}
+
 TEST_F(LoggerTest, SqliteLogger_NoAppendMode)
 {
   auto tree = createSimpleTree();
@@ -474,6 +494,41 @@ TEST_F(LoggerTest, SqliteLogger_NoAppendMode)
 
   // File should still exist
   ASSERT_TRUE(std::filesystem::exists(filepath));
+}
+
+TEST_F(LoggerTest, SqliteLogger_SavesQueuedTransitionsOnDestruction)
+{
+  auto tree = createSimpleTree();
+  const std::string filepath = test_dir + "/queued.db3";
+
+  int transitions = 0;
+  {
+    SqliteLogger logger(tree, filepath);
+    logger.setAdditionalCallback(
+        [&](Duration, const TreeNode&, NodeStatus, NodeStatus) -> std::string {
+          transitions++;
+          return {};
+        });
+    // Make each write slow, to be sure that the queue is not empty at the end.
+    logger.execSqlStatement(
+        "CREATE TEMP TRIGGER Slow AFTER INSERT ON Transitions BEGIN "
+        "SELECT (WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL "
+        "SELECT x+1 FROM c WHERE x < 200000) SELECT COUNT(*) FROM c); "
+        "END;");
+    tree.tickWhileRunning();
+    // now the writer thread is busy with these transitions...
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    // ... and these ones remain in the queue
+    tree.tickWhileRunning();
+  }
+  ASSERT_GT(transitions, 0);
+
+  // The CHECK constraint makes the INSERT throw if the number is different.
+  SqliteLogger logger(tree, filepath, true);
+  logger.execSqlStatement("CREATE TEMP TABLE Expected (n INTEGER CHECK (n = " +
+                          std::to_string(transitions) + "));");
+  EXPECT_NO_THROW(logger.execSqlStatement("INSERT INTO Expected "
+                                          "SELECT COUNT(*) FROM Transitions;"));
 }
 
 TEST_F(LoggerTest, SqliteLogger_ExtraCallback)
