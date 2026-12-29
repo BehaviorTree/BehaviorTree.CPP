@@ -18,6 +18,7 @@
 #include "behaviortree_cpp/loggers/bt_sqlite_logger.h"
 
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -38,8 +39,13 @@ protected:
 
   void SetUp() override
   {
-    // Create a temporary directory for test files
-    test_dir = std::filesystem::temp_directory_path().string() + "/bt_logger_test";
+    // Create a temporary directory for test files. The name must be unique,
+    // because ctest can run the tests in parallel.
+    const auto* test = testing::UnitTest::GetInstance()->current_test_info();
+    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    test_dir = (std::filesystem::temp_directory_path() /
+                (std::string("bt_logger_") + test->name() + "_" + std::to_string(stamp)))
+                   .string();
     std::filesystem::create_directories(test_dir);
   }
 
