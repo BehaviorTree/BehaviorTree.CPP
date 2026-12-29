@@ -455,6 +455,20 @@ TEST_F(LoggerTest, SqliteLogger_AppendMode)
   ASSERT_GT(size_after_second, size_after_first);
 }
 
+TEST_F(LoggerTest, SqliteLogger_WriteErrorDoesNotTerminate)
+{
+  auto tree = createSimpleTree();
+  const std::string filepath = test_dir + "/write_error.db3";
+
+  SqliteLogger logger(tree, filepath);
+  // every write done by the thread of the logger will fail
+  logger.execSqlStatement("DROP TABLE Transitions;");
+  EXPECT_EQ(tree.tickWhileRunning(), NodeStatus::SUCCESS);
+  // give the writer thread the time to process the queue
+  std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  EXPECT_EQ(tree.tickWhileRunning(), NodeStatus::SUCCESS);
+}
+
 TEST_F(LoggerTest, SqliteLogger_NoAppendMode)
 {
   auto tree = createSimpleTree();
