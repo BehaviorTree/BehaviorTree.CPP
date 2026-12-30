@@ -410,6 +410,67 @@ TEST_F(TryCatchTest, CatchOnHalt_NotTriggeredWhenAlreadyInCatch)
   ASSERT_EQ(catch_ticks, 1);  // Catch NOT ticked again
 }
 
+// A try-block whose children are all skipped never ran. The node used to keep
+// the RUNNING status after returning SKIPPED, so the parent halted it later and
+// catch_on_halt executed the catch child.
+TEST_F(TryCatchTest, CatchOnHalt_NotTriggeredWhenTryBlockIsSkipped)
+{
+  int catch_count = 0;
+  factory.registerSimpleAction("CountCatch", [&catch_count](BT::TreeNode&) {
+    catch_count++;
+    return NodeStatus::SUCCESS;
+  });
+
+  const std::string xml_text = R"(
+    <root BTCPP_format="4">
+       <BehaviorTree ID="InSequence">
+          <Sequence>
+            <TryCatch catch_on_halt="true">
+              <TestA _skipIf="skip"/>
+              <TestB _skipIf="skip"/>
+              <CountCatch/>  <!-- catch -->
+            </TryCatch>
+            <TestC/>
+          </Sequence>
+       </BehaviorTree>
+
+       <BehaviorTree ID="AsRoot">
+          <TryCatch catch_on_halt="true">
+            <TestA _skipIf="skip"/>
+            <CountCatch/>  <!-- catch -->
+          </TryCatch>
+       </BehaviorTree>
+    </root>)";
+
+  factory.registerBehaviorTreeFromText(xml_text);
+
+  // The Sequence resets its children when it completes
+  auto tree = factory.createTree("InSequence");
+  tree.rootBlackboard()->set("skip", true);
+  ASSERT_EQ(tree.tickWhileRunning(), NodeStatus::SUCCESS);
+  ASSERT_EQ(counters[0], 0);  // TestA skipped
+  ASSERT_EQ(counters[1], 0);  // TestB skipped
+  ASSERT_EQ(counters[2], 1);  // TestC executed
+  ASSERT_EQ(catch_count, 0);  // Catch NOT executed
+
+  // The same node still works when its children are not skipped
+  tree.rootBlackboard()->set("skip", false);
+  ASSERT_EQ(tree.tickWhileRunning(), NodeStatus::SUCCESS);
+  ASSERT_EQ(counters[0], 1);
+  ASSERT_EQ(counters[1], 1);
+  ASSERT_EQ(counters[2], 2);
+  ASSERT_EQ(catch_count, 0);
+
+  // A skipped root is halted by haltTree()
+  auto root_tree = factory.createTree("AsRoot");
+  root_tree.rootBlackboard()->set("skip", true);
+  ASSERT_EQ(root_tree.tickOnce(), NodeStatus::SKIPPED);
+  ASSERT_EQ(root_tree.rootNode()->status(), NodeStatus::IDLE);
+  root_tree.haltTree();
+  ASSERT_EQ(counters[0], 1);  // TestA not executed again
+  ASSERT_EQ(catch_count, 0);  // Catch NOT executed
+}
+
 TEST_F(TryCatchTest, AsyncCatchCompletesInsideSequence)
 {
   // The catch child returns RUNNING for 5 ticks, then SUCCESS.
