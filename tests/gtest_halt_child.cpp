@@ -123,3 +123,71 @@ TEST(ControlNodeHaltChild, ThrowingHaltInRetryDecorator)
   checkBuiltinParentThrowingHalt(
       R"(<RetryUntilSuccessful num_attempts="3"><ThrowOnHalt/></RetryUntilSuccessful>)");
 }
+
+namespace
+{
+// RUNNING until halted. Records what isHaltRequested() returns in each callback.
+class RecordHaltRequested : public BT::StatefulActionNode
+{
+public:
+  RecordHaltRequested(const std::string& name, const BT::NodeConfig& config)
+    : StatefulActionNode(name, config)
+  {}
+  static BT::PortsList providedPorts()
+  {
+    return {};
+  }
+  NodeStatus onStart() override
+  {
+    in_on_start = isHaltRequested();
+    return NodeStatus::RUNNING;
+  }
+  NodeStatus onRunning() override
+  {
+    in_on_running = isHaltRequested();
+    return NodeStatus::RUNNING;
+  }
+  void onHalted() override
+  {
+    in_on_halted = isHaltRequested();
+  }
+
+  bool in_on_start = false;
+  bool in_on_running = false;
+  bool in_on_halted = false;
+};
+}  // namespace
+
+// The halt of a previous execution must not be reported to the next one:
+// isHaltRequested() used to return true forever after the first halt().
+TEST(StatefulActionNode, HaltRequestIsClearedOnRestart)
+{
+  BT::BehaviorTreeFactory factory;
+  factory.registerNodeType<RecordHaltRequested>("RecordHaltRequested");
+  auto tree = factory.createTreeFromText(R"(
+    <root BTCPP_format="4"><BehaviorTree>
+      <RecordHaltRequested/>
+    </BehaviorTree></root>)");
+  auto* node = dynamic_cast<RecordHaltRequested*>(tree.rootNode());
+  ASSERT_NE(node, nullptr);
+
+  // haltTree() halts all the nodes, also the ones that never started.
+  tree.haltTree();
+
+  EXPECT_EQ(tree.tickOnce(), NodeStatus::RUNNING);
+  EXPECT_FALSE(node->in_on_start);
+  EXPECT_EQ(tree.tickOnce(), NodeStatus::RUNNING);
+  EXPECT_FALSE(node->in_on_running);
+  EXPECT_FALSE(node->isHaltRequested());
+
+  // Halted while RUNNING: the request is visible until the node starts again.
+  tree.haltTree();
+  EXPECT_TRUE(node->in_on_halted);
+  EXPECT_TRUE(node->isHaltRequested());
+
+  EXPECT_EQ(tree.tickOnce(), NodeStatus::RUNNING);
+  EXPECT_FALSE(node->in_on_start);
+  EXPECT_EQ(tree.tickOnce(), NodeStatus::RUNNING);
+  EXPECT_FALSE(node->in_on_running);
+  EXPECT_FALSE(node->isHaltRequested());
+}
