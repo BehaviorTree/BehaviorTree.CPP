@@ -18,6 +18,7 @@
 #include "behaviortree_cpp/loggers/bt_sqlite_logger.h"
 
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -292,6 +293,59 @@ TEST_F(LoggerTest, FileLogger2_DrainsQueueAfterHaltThenImmediateDestroy)
         << ", not IDLE(0) -- the tree's halt never reached the .btlog before the file "
            "closed";
   }
+}
+
+// The header of a .btlog holds the wall-clock time of the first timestamp, and each transition
+// holds the time elapsed since then (format documented in bt_file_logger_v2.h). TreeNode stamps
+// transitions with high_resolution_clock, which is the steady clock in libc++ and in the MSVC
+// STL: taking the reference from system_clock gave offsets unrelated to the elapsed time there.
+TEST_F(LoggerTest, FileLogger2_TransitionTimesAreRelativeToFirstTimestamp)
+{
+  using std::chrono::duration_cast;
+  using std::chrono::microseconds;
+
+  auto tree = createSimpleTree();
+  const std::string filepath = test_dir + "/timestamps.btlog";
+
+  const auto wall_clock_before = std::chrono::system_clock::now();
+  const auto started = std::chrono::steady_clock::now();
+  {
+    FileLogger2 logger(tree, filepath);
+    tree.tickWhileRunning();
+  }
+  const auto elapsed_usec =
+      duration_cast<microseconds>(std::chrono::steady_clock::now() - started).count();
+  const auto wall_clock_after = std::chrono::system_clock::now();
+
+  std::ifstream file(filepath, std::ios::binary);
+  ASSERT_TRUE(file.is_open());
+  file.seekg(18 + 1);
+  int32_t xml_len = 0;
+  file.read(reinterpret_cast<char*>(&xml_len), sizeof(xml_len));
+  ASSERT_TRUE(file.good());
+  file.seekg(xml_len, std::ios::cur);
+
+  int64_t first_timestamp_usec = 0;
+  file.read(reinterpret_cast<char*>(&first_timestamp_usec), sizeof(first_timestamp_usec));
+  ASSERT_TRUE(file.good());
+  EXPECT_GE(first_timestamp_usec,
+            duration_cast<microseconds>(wall_clock_before.time_since_epoch()).count());
+  EXPECT_LE(first_timestamp_usec,
+            duration_cast<microseconds>(wall_clock_after.time_since_epoch()).count());
+
+  int transitions = 0;
+  std::array<char, 9> record{};
+  while(file.read(record.data(), record.size()))
+  {
+    uint64_t offset_usec = 0;
+    std::memcpy(&offset_usec, record.data(), 6);
+    EXPECT_LE(offset_usec, static_cast<uint64_t>(elapsed_usec))
+        << "transition " << transitions << " is stamped " << offset_usec
+        << " usec after the first timestamp, but the whole run took " << elapsed_usec
+        << " usec";
+    transitions++;
+  }
+  EXPECT_GT(transitions, 0);
 }
 
 // ============ MinitraceLogger tests ============

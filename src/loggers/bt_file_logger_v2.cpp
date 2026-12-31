@@ -75,10 +75,14 @@ FileLogger2::FileLogger2(const BT::Tree& tree, std::filesystem::path const& file
   // write the XML definition
   _p->file_stream.write(xml.data(), static_cast<std::streamsize>(xml.size()));
 
-  _p->first_timestamp = std::chrono::system_clock::now().time_since_epoch();
+  // Transitions are stamped by TreeNode with high_resolution_clock, which is not the
+  // system clock on every platform (it is the steady clock in libc++ and in the MSVC STL),
+  // so the reference for their offsets must come from that same clock.
+  _p->first_timestamp = std::chrono::high_resolution_clock::now().time_since_epoch();
 
-  // save the first timestamp in the next 8 bytes (microseconds)
-  const int64_t timestamp_usec = ToUsec(_p->first_timestamp);
+  // save the first timestamp in the next 8 bytes (microseconds since epoch, wall clock)
+  const int64_t timestamp_usec =
+      ToUsec(std::chrono::system_clock::now().time_since_epoch());
   flatbuffers::WriteScalar(write_buffer.data(), timestamp_usec);
   _p->file_stream.write(write_buffer.data(), 8);
 
