@@ -182,6 +182,10 @@ const std::shared_ptr<Blackboard::Entry>
 Blackboard::getEntry(const std::string& key) const
 {
   // special syntax: "@" will always refer to the root BB
+  if(key.find('@', 1) != std::string::npos)
+  {
+    throw LogicError("Character '@' used multiple times in the key");
+  }
   if(StartWith(key, '@'))
   {
     return rootBlackboard()->getEntry(key.substr(1, key.size() - 1));
@@ -445,6 +449,10 @@ std::shared_ptr<Blackboard::Entry> Blackboard::createEntryImpl(const std::string
   // redirection getEntry() applies. Without it, a key remapped to a root
   // entry (port="{@foo}") is created here as a literal "@foo" entry that
   // getEntry() then strips to "foo" and can never find again.
+  if(key.find('@', 1) != std::string::npos)
+  {
+    throw LogicError("Character '@' used multiple times in the key");
+  }
   if(StartWith(key, '@'))
   {
     return rootBlackboard()->createEntryImpl(key.substr(1, key.size() - 1), info);
