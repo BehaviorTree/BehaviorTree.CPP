@@ -302,6 +302,10 @@ inline T Blackboard::get(const std::string& key) const
 
 inline void Blackboard::unset(const std::string& key)
 {
+  if(key.find('@', 1) != std::string::npos)
+  {
+    throw LogicError("Character '@' used multiple times in the key");
+  }
   if(StartWith(key, '@'))
   {
     rootBlackboard()->unset(key.substr(1, key.size() - 1));
@@ -338,6 +342,10 @@ inline void Blackboard::unset(const std::string& key)
 template <typename T>
 inline void Blackboard::set(const std::string& key, const T& value)
 {
+  if(key.find('@', 1) != std::string::npos)
+  {
+    throw LogicError("Character '@' used multiple times in the key");
+  }
   if(StartWith(key, '@'))
   {
     rootBlackboard()->set(key.substr(1, key.size() - 1), value);
