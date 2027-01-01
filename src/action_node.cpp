@@ -177,6 +177,9 @@ NodeStatus StatefulActionNode::tick()
 
   if(prev_status == NodeStatus::IDLE)
   {
+    // A halt requested before this execution does not concern it. Tree::haltTree()
+    // also halts the nodes that are not RUNNING.
+    halt_requested_.store(false);
     const NodeStatus new_status = onStart();
     if(new_status == NodeStatus::IDLE)
     {
