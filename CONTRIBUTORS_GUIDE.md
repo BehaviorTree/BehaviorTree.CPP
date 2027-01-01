@@ -16,3 +16,8 @@ You will need to install the latest **clang-tidy-21** as follows:
   sudo ./llvm.sh 21
   sudo apt install clangd-21 clang-tidy-21
 ```
+
+To enable standalone header checking with clangd, including when running
+`./run_clang_tidy.sh`, configure with `cmake -S . -B build -DBTCPP_GENERATE_CLANGD=ON`.
+This creates or replaces `.clangd` in the source tree. The option defaults to
+`OFF`.
