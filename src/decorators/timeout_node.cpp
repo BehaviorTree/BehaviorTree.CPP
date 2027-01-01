@@ -77,11 +77,17 @@ NodeStatus TimeoutNode::tick()
     return NodeStatus::FAILURE;
   }
   const NodeStatus child_status = child()->executeTick();
-  if(isStatusCompleted(child_status))
+  if(child_status != NodeStatus::RUNNING)
   {
+    // Also when the child is SKIPPED: a parent like Parallel ticks this node again
+    // without calling halt(), and the child must get a new timer when it is executed.
     timeout_started_ = false;
     timer_.cancel(timer_id_);
     timer_id_ = 0;
+  }
+  // Don't reset a skipped child: a Repeat, for instance, would lose its counter.
+  if(isStatusCompleted(child_status))
+  {
     resetChild();
   }
   return child_status;
