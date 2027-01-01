@@ -295,6 +295,14 @@ template <typename T>
 template <>
 [[nodiscard]] std::string toStr<bool>(const bool& value);
 
+/// Shortest text that convertFromString() reads back as the same value.
+/// Independent of the locale.
+template <>
+[[nodiscard]] std::string toStr<double>(const double& value);
+
+template <>
+[[nodiscard]] std::string toStr<float>(const float& value);
+
 template <>
 [[nodiscard]] std::string toStr<std::string>(const std::string& value);
 

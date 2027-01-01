@@ -1,6 +1,7 @@
 #include "behaviortree_cpp/basic_types.h"
 
 #include "behaviortree_cpp/json_export.h"
+#include "behaviortree_cpp/scripting/operators.hpp"
 #include "behaviortree_cpp/tree_node.h"
 
 #include <algorithm>
@@ -48,6 +49,20 @@ template <>
 [[nodiscard]] std::string toStr<bool>(const bool& value)
 {
   return value ? "true" : "false";
+}
+
+// Not std::to_string: it keeps only 6 decimals (1e-7 becomes "0.000000") and it
+// follows the locale (0.5 can become "0,500000", which is read back as 0).
+template <>
+std::string toStr<double>(const double& value)
+{
+  return Ast::FormatFloatingForConcat(value);
+}
+
+template <>
+std::string toStr<float>(const float& value)
+{
+  return Ast::FormatFloatingForConcat(value);
 }
 
 template <>
