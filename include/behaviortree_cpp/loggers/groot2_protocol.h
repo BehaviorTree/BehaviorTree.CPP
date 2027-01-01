@@ -184,6 +184,12 @@ inline std::string SerializeHeader(const ReplyHeader& header)
 
 inline RequestHeader DeserializeRequestHeader(const std::string& buffer)
 {
+  if(buffer.size() < RequestHeader::size())
+  {
+    throw RuntimeError("DeserializeRequestHeader: buffer too small (",
+                       std::to_string(buffer.size()), " bytes, expected at least ",
+                       std::to_string(RequestHeader::size()), ")");
+  }
   RequestHeader header;
   unsigned offset = 0;
   offset += Deserialize(buffer.data(), offset, header.protocol);
@@ -196,6 +202,12 @@ inline RequestHeader DeserializeRequestHeader(const std::string& buffer)
 
 inline ReplyHeader DeserializeReplyHeader(const std::string& buffer)
 {
+  if(buffer.size() < ReplyHeader::size())
+  {
+    throw RuntimeError("DeserializeReplyHeader: buffer too small (",
+                       std::to_string(buffer.size()), " bytes, expected at least ",
+                       std::to_string(ReplyHeader::size()), ")");
+  }
   ReplyHeader header;
   header.request = DeserializeRequestHeader(buffer);
   unsigned const offset = 6;
@@ -259,9 +271,20 @@ inline void from_json(const nlohmann::json& js, Hook& bp)
   js.at("enabled").get_to(bp.enabled);
   bp.node_uid = BT::details::JsonToInteger<uint16_t>(js.at("uid"));
   js.at("once").get_to(bp.remove_when_done);
-  bp.mode = static_cast<Hook::Mode>(BT::details::JsonToInteger<int>(js.at("mode")));
-  bp.position = static_cast<Hook::Position>(BT::details::JsonToInteger<int>(js.at("positi"
-                                                                                  "on")));
+  const int mode = BT::details::JsonToInteger<int>(js.at("mode"));
+  if(mode != static_cast<int>(Hook::Mode::BREAKPOINT) &&
+     mode != static_cast<int>(Hook::Mode::REPLACE))
+  {
+    throw RuntimeError("Hook: invalid mode ", std::to_string(mode));
+  }
+  bp.mode = static_cast<Hook::Mode>(mode);
+  const int position = BT::details::JsonToInteger<int>(js.at("position"));
+  if(position != static_cast<int>(Hook::Position::PRE) &&
+     position != static_cast<int>(Hook::Position::POST))
+  {
+    throw RuntimeError("Hook: invalid position ", std::to_string(position));
+  }
+  bp.position = static_cast<Hook::Position>(position);
 
   const std::string desired_value = js.at("desired_status").get<std::string>();
   bp.desired_status = convertFromString<NodeStatus>(desired_value);
