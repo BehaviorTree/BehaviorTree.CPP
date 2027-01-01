@@ -819,6 +819,35 @@ TEST(ParserTest, ChainedComparisons)
   EXPECT_EQ(Parse("3 >= 2 >= 1").value().cast<int>(), 1);
 }
 
+TEST(ParserTest, CompareNonFiniteNumbers)
+{
+  BT::Ast::Environment env = { BT::Blackboard::create(), {} };
+  auto Parse = [&env](const char* str) {
+    return BT::ParseScriptAndExecute(env, str).value().cast<int>();
+  };
+
+  env.vars->set("nan", std::numeric_limits<double>::quiet_NaN());
+  env.vars->set("inf", std::numeric_limits<double>::infinity());
+
+  // Like in C++, NaN is not equal to anything and has no order
+  EXPECT_EQ(Parse("nan < 1"), 0);
+  EXPECT_EQ(Parse("nan > 1"), 0);
+  EXPECT_EQ(Parse("nan <= 1"), 0);
+  EXPECT_EQ(Parse("nan >= 1"), 0);
+  EXPECT_EQ(Parse("1 < nan"), 0);
+  EXPECT_EQ(Parse("0 < nan < 1"), 0);
+  EXPECT_EQ(Parse("nan == nan"), 0);
+  EXPECT_EQ(Parse("nan != nan"), 1);
+
+  EXPECT_EQ(Parse("inf == inf"), 1);
+  EXPECT_EQ(Parse("inf != inf"), 0);
+  EXPECT_EQ(Parse("inf == -inf"), 0);
+  EXPECT_EQ(Parse("inf == 1"), 0);
+  EXPECT_EQ(Parse("inf <= inf"), 1);
+  EXPECT_EQ(Parse("1 < inf"), 1);
+  EXPECT_EQ(Parse("inf < 1"), 0);
+}
+
 TEST(ParserTest, OperatorPrecedence)
 {
   BT::Ast::Environment env = { BT::Blackboard::create(), {} };

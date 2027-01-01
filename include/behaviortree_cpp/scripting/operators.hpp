@@ -467,7 +467,8 @@ bool IsSame(const T& lv, const T& rv)
   if constexpr(std::is_same_v<double, T>)
   {
     constexpr double EPS = static_cast<double>(std::numeric_limits<float>::epsilon());
-    return std::abs(lv - rv) <= EPS;
+    // The difference of two equal infinities is NaN: compare the values first
+    return lv == rv || std::abs(lv - rv) <= EPS;
   }
   else
   {
@@ -512,6 +513,7 @@ struct ExprComparison : ExprBase
 
   Any evaluate(Environment& env) const override
   {
+    // Check the operator itself, not its opposite: both are false with NaN
     auto SwitchImpl = [&](const auto& lv, const auto& rv, op_t op) {
       switch(op)
       {
@@ -524,19 +526,19 @@ struct ExprComparison : ExprBase
             return false;
           break;
         case less:
-          if(lv >= rv)
+          if(!(lv < rv))
             return false;
           break;
         case greater:
-          if(lv <= rv)
+          if(!(lv > rv))
             return false;
           break;
         case less_equal:
-          if(lv > rv)
+          if(!(lv <= rv))
             return false;
           break;
         case greater_equal:
-          if(lv < rv)
+          if(!(lv >= rv))
             return false;
           break;
       }
