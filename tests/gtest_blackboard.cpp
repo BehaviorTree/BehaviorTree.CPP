@@ -1234,3 +1234,25 @@ TEST(BlackboardTest, UnsetBlackboardNodeClearsRemappedSubtreeVariable)
   EXPECT_EQ(root->getEntry("autoremapped"), nullptr);
   EXPECT_EQ(root->getEntry("root_key"), nullptr);
 }
+
+TEST(BlackboardTest, MultipleRootPrefixInKeyIsRejected)
+{
+  auto root = Blackboard::create();
+  auto child = Blackboard::create(root);
+  root->set("x", 42);
+
+  ASSERT_EQ(child->get<int>("@x"), 42);
+  ASSERT_NE(child->getEntry("@x"), nullptr);
+  EXPECT_THROW(child->getEntry("@@x"), LogicError);
+  EXPECT_THROW(child->set("@@x", 1), LogicError);
+  EXPECT_THROW(child->unset("@@x"), LogicError);
+
+  const std::string xml_text =
+      "<root BTCPP_format=\"4\" main_tree_to_execute=\"Main\">"
+      "<BehaviorTree ID=\"Main\"><UnsetBlackboard key=\"" +
+      std::string(50000, '@') +
+      "x\"/></BehaviorTree></root>";
+  BehaviorTreeFactory factory;
+  auto tree = factory.createTreeFromText(xml_text);
+  EXPECT_THROW(tree.tickOnce(), std::exception);
+}
