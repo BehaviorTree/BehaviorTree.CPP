@@ -94,6 +94,11 @@ public:
 
   void enableAutoRemapping(bool remapping);
 
+  [[nodiscard]] bool isAutoRemappingEnabled() const
+  {
+    return autoremapping_;
+  }
+
   [[nodiscard]] const std::shared_ptr<Entry> getEntry(const std::string& key) const;
 
   [[nodiscard]] std::shared_ptr<Blackboard::Entry> getEntry(const std::string& key);

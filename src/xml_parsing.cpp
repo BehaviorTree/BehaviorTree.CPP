@@ -1460,6 +1460,14 @@ void addTreeToXML(const Tree& tree, XMLDocument& doc, XMLElement* rootXML,
       {
         elem->SetAttribute("name", node.name().c_str());
       }
+      // [_autoremap] is not stored with the ports: read it from the blackboard
+      // that the SubTree created for its nodes.
+      const auto* subtree_root = subtree->child();
+      if(subtree_root != nullptr && subtree_root->config().blackboard &&
+         subtree_root->config().blackboard->isAutoRemappingEnabled())
+      {
+        elem->SetAttribute("_autoremap", "true");
+      }
       if(add_metadata)
       {
         elem->SetAttribute("_fullpath", subtree->config().path.c_str());
