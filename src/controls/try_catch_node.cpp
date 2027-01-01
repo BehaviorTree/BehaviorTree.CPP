@@ -61,7 +61,9 @@ NodeStatus TryCatchNode::tick()
     throw LogicError("[", name(), "]: TryCatch requires at least 2 children");
   }
 
-  if(!isStatusActive(status()))
+  // False on the first tick of an execution: no try-child has returned RUNNING yet.
+  const bool try_block_started = isStatusActive(status());
+  if(!try_block_started)
   {
     skipped_count_ = 0;
     in_catch_ = false;
@@ -128,6 +130,13 @@ NodeStatus TryCatchNode::tick()
   current_child_idx_ = 0;
   skipped_count_ = 0;
 
+  if(all_skipped && !try_block_started)
+  {
+    // Nothing was tried, so there is nothing to catch. executeTick() keeps our RUNNING
+    // status on SKIPPED, and the halt() that the parent calls later would run the
+    // catch child (catch_on_halt).
+    resetStatus();
+  }
   return all_skipped ? NodeStatus::SKIPPED : NodeStatus::SUCCESS;
 }
 
