@@ -242,6 +242,7 @@ struct XMLParser::PImpl
                                 Blackboard::Ptr blackboard,
                                 const TreeNode::Ptr& root_node,
                                 std::unordered_set<std::string>& ancestors,
+                                std::unordered_set<std::string>& subtree_paths,
                                 int initial_depth);
 
   void getPortsRecursively(const XMLElement* element,
@@ -820,8 +821,9 @@ Tree XMLParser::instantiateTree(const Blackboard::Ptr& root_blackboard,
   }
 
   std::unordered_set<std::string> ancestors;
+  std::unordered_set<std::string> subtree_paths;
   _p->recursivelyCreateSubtree(main_tree_ID, {}, {}, output_tree, root_blackboard,
-                               TreeNode::Ptr(), ancestors, 0);
+                               TreeNode::Ptr(), ancestors, subtree_paths, 0);
   output_tree.initialize();
   return output_tree;
 }
@@ -1158,7 +1160,7 @@ void BT::XMLParser::PImpl::recursivelyCreateSubtree(
     const std::string& tree_ID, const std::string& tree_path,
     const std::string& prefix_path, Tree& output_tree, Blackboard::Ptr blackboard,
     const TreeNode::Ptr& root_node, std::unordered_set<std::string>& ancestors,
-    int initial_depth)
+    std::unordered_set<std::string>& subtree_paths, int initial_depth)
 {
   if(!ancestors.insert(tree_ID).second)
   {
@@ -1306,23 +1308,25 @@ void BT::XMLParser::PImpl::recursivelyCreateSubtree(
       }
 
       // Check if the path already exists - duplicate paths cause issues in Groot2
-      // and TreeObserver (see Groot2 issue #56)
-      for(const auto& sub : output_tree.subtrees)
+      // and TreeObserver (see Groot2 issue #56). The set mirrors the
+      // instance_name of every Subtree appended to output_tree so far, which
+      // keeps this check O(1) instead of rescanning all previous subtrees
+      // for every new one (quadratic in the number of SubTree instances,
+      // which a small XML can amplify through nested SubTree references).
+      if(subtree_paths.count(subtree_path) != 0)
       {
-        if(sub->instance_name == subtree_path)
-        {
-          throw RuntimeError("Duplicate SubTree path detected: '", subtree_path,
-                             "'. SubTree nodes in the same tree cannot share a 'name' "
-                             "attribute, even under different parent nodes. "
-                             "Please use unique names or omit the 'name' attribute "
-                             "to auto-generate unique paths.");
-        }
+        throw RuntimeError("Duplicate SubTree path detected: '", subtree_path,
+                           "'. SubTree nodes in the same tree cannot share a 'name' "
+                           "attribute, even under different parent nodes. "
+                           "Please use unique names or omit the 'name' attribute "
+                           "to auto-generate unique paths.");
       }
 
       recursivelyCreateSubtree(subtree_ID,
                                subtree_path,        // name
                                subtree_path + "/",  //prefix
-                               output_tree, new_bb, node, ancestors, depth + 2);
+                               output_tree, new_bb, node, ancestors, subtree_paths,
+                               depth + 2);
     }
   };
 
@@ -1342,6 +1346,7 @@ void BT::XMLParser::PImpl::recursivelyCreateSubtree(
   new_tree->instance_name = tree_path;
   new_tree->tree_ID = tree_ID;
   output_tree.subtrees.push_back(new_tree);
+  subtree_paths.insert(tree_path);
 
   recursiveStep(root_node, new_tree, prefix_path, root_element, initial_depth);
   ancestors.erase(tree_ID);

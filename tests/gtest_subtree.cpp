@@ -1526,3 +1526,35 @@ TEST(SubTree, WriteTreeToXML_NoNameAttributeIsNotAdded)
   EXPECT_NE(subtrees[0]->fullPath(), subtrees[1]->fullPath());
   EXPECT_EQ(reloaded.tickWhileRunning(), NodeStatus::SUCCESS);
 }
+
+// The duplicate-path check must stay correct when there are many SubTree
+// instances: unique auto-generated paths are accepted, and a duplicate name
+// appearing after many unique ones is still rejected.
+TEST(SubTree, DuplicatePathCheck_ManySubTrees)
+{
+  constexpr int kCount = 2000;
+  auto make_xml = [](bool duplicate_at_end) {
+    std::string xml =
+        R"(<root BTCPP_format="4" main_tree_to_execute="MainTree">)"
+        R"(<BehaviorTree ID="MainTree"><Sequence>)";
+    for(int i = 0; i < kCount; i++)
+    {
+      xml += R"(<SubTree ID="Worker" name="worker_)" + std::to_string(i) + R"("/>)";
+    }
+    if(duplicate_at_end)
+    {
+      xml += R"(<SubTree ID="Worker" name="worker_0"/>)";
+    }
+    xml += R"(</Sequence></BehaviorTree>)"
+           R"(<BehaviorTree ID="Worker"><AlwaysSuccess/></BehaviorTree></root>)";
+    return xml;
+  };
+
+  BehaviorTreeFactory factory;
+  Tree tree = factory.createTreeFromText(make_xml(false));
+  ASSERT_EQ(tree.subtrees.size(), static_cast<size_t>(kCount) + 1);
+  EXPECT_EQ(tree.tickWhileRunning(), NodeStatus::SUCCESS);
+
+  BehaviorTreeFactory factory2;
+  EXPECT_THROW((void)factory2.createTreeFromText(make_xml(true)), RuntimeError);
+}
